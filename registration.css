@@ -1,0 +1,29 @@
+/* The Registration persona: the PISTON viewer layout, the DLS and delivery.css, plus these parts */
+.dls .tu-fic .items.c4{grid-template-columns:repeat(4,minmax(0,1fr));}
+/* the left panel: every registration property, under its HubSpot label */
+.rg-pane{width:300px;}
+.rg-pane .v2-f b.empty{color:var(--v-faint); font-weight:500;}
+.rg-pane .v2-f b.fresh{color:var(--v-primary-ink);}
+.rg-pane .v2-f .tag{font-size:9.5px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--v-muted); background:var(--v-fill); border-radius:5px; padding:1px 5px; flex:none;}
+.rg-pane .v2-sec small{font-weight:500; letter-spacing:0; text-transform:none; color:var(--v-faint); margin-left:4px;}
+.rg-sample{display:flex; justify-content:flex-end;}
+.rg-row3{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px;}
+/* the spec: the properties each step updates, live (the same look as the Yardie page) */
+.yp-sec h4 .yp-n{margin-left:auto; font-size:10.5px; letter-spacing:0; background:var(--lv-soft); color:var(--lv-soft-ink); border-radius:10px; padding:1px 7px;}
+.yp-list{display:flex; flex-direction:column; gap:6px;}
+.yp-row{border:1px solid var(--border); border-radius:10px; padding:8px 10px; background:var(--surface);}
+.yp-row.now{border-color:var(--lv); box-shadow:0 0 0 3px var(--lv-soft);}
+.yp-row.upd{background:var(--ok-bg); border-color:transparent;}
+.yp-k{display:flex; align-items:center; gap:6px; flex-wrap:wrap;}
+.yp-obj{display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--muted);}
+.yp-obj .icon{width:11px; height:11px;}
+.yp-k b{font-size:12.5px; color:var(--ink);}
+.yp-k code{margin-left:auto; font-family:var(--mono); font-size:10.5px; color:var(--muted);}
+.yp-v{display:flex; align-items:center; gap:6px; margin-top:5px; font-size:12px; line-height:1.35; color:var(--ink);}
+.yp-v .icon{width:12px; height:12px; flex:none; color:var(--faint);}
+.yp-v .b{color:var(--muted);}
+.yp-v .a{font-weight:600;}
+.yp-v em{margin-left:auto; flex:none; font-style:normal; font-size:9.5px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--faint);}
+.yp-row.upd em{color:var(--ok-ink);}
+.yp-row.now em{color:var(--lv);}
+.yp-none{font-size:12.5px; color:var(--muted); line-height:1.5; margin:0;}

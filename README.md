@@ -110,3 +110,12 @@ For the next month the RM, not a delivery associate, hands the car over (Austral
 - **R2 Handover:** pick-up at the hub with the actual date, or home delivery (the fee, or the free delivery exception behind a warning) with a logistics task.
 
 The Delivery persona (`/delivery`) is unchanged. `rm.js` reuses `delivery.js` (its state, prices, actions and the handover parts, which `delivery.js` now exposes as functions) through `D_HOST`, plus `rm.css`.
+
+## The Registration persona (`registration.html`, `/registration`)
+
+The registration team's work on the HubSpot 06_Registration ticket (Australia; VIC, NSW or QLD):
+
+- **G1 Pre-checks**, read-only: the customer (licence and address against the delivery state), the car, the order, and the rego option. An order that didn't opt for rego (an EGC sale) can be kept as one, which closes the ticket as No Rego - EGC Sale, or have rego added when the customer asks CX; that updates the deal's rego fields and gives the RM a task to collect the difference.
+- **G2 Register the car:** the registration number, the expiry, the fees and the payment mode (VIC also the created date, the check digit and the TAC charge), the documents (certificate, receipt; NSW the CTP green slip), the plates fitted, and the state's status steps up to Registration Complete.
+
+The left panel lists every registration property under its HubSpot label; the spec shows the HubSpot properties each step updates. Code: `registration.js`, `registration.css`.

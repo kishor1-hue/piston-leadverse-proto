@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registration Persona</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css?v=20261129b">
+<link rel="stylesheet" href="piston.css?v=20261129b">
+<link rel="stylesheet" href="dls.css?v=20261129b">
+<link rel="stylesheet" href="delivery.css?v=20261129b">
+<link rel="stylesheet" href="registration.css?v=20261129b">
+<script src="theme.js?v=20261129b"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.462.0/dist/umd/lucide.js"></script>
+</head>
+<body class="pv">
+
+<header class="pv-top">
+  <div class="pv-brand">
+    <div class="pv-letters" aria-hidden="true"><button class="on" type="button" tabindex="-1">G</button></div>
+    <div class="pv-title"><b>Registration persona &middot; pre-checks, then register the car</b><span>Australia, the 06_Registration ticket, on Turbo UI</span></div>
+  </div>
+  <div class="pv-seg" id="rg-scen" role="tablist" aria-label="Scenario">
+    <button type="button" data-scen="opted"><span class="tdot" style="background:#1FAA59"></span>Rego opted</button>
+    <button type="button" data-scen="egc"><span class="tdot" style="background:#C9820A"></span>Not opted (EGC)</button>
+  </div>
+  <div class="pv-seg" id="rg-states" role="tablist" aria-label="Delivery state">
+    <button type="button" data-st="VIC"><span class="mk">VIC</span></button>
+    <button type="button" data-st="NSW"><span class="mk">NSW</span></button>
+    <button type="button" data-st="QLD"><span class="mk">QLD</span></button>
+  </div>
+  <div class="pv-spacer"></div>
+  <a class="pv-navbtn dv-back" href="./#au-booked-N3">&larr; PISTON journey</a>
+  <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme"></button>
+</header>
+
+<main class="pv-main">
+  <section class="pv-view pv-walk on">
+    <nav class="pv-rail" id="rg-rail" aria-label="Registration steps"></nav>
+    <section class="pv-stagewrap" aria-label="Screen">
+      <div class="pv-stagehead" id="rg-stagehead"></div>
+      <div class="pv-stage" id="rg-stage"></div>
+      <div class="pv-stagefoot" id="rg-stagefoot"></div>
+    </section>
+    <aside class="pv-spec" id="rg-spec" aria-label="Step spec"></aside>
+  </section>
+</main>
+
+<script src="piston-data.js?v=20261129b"></script>
+<script src="dls.js?v=20261129b"></script>
+<script src="piston-screens.js?v=20261129b"></script>
+<script src="registration.js?v=20261129b"></script>
+</body>
+</html>
