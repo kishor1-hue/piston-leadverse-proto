@@ -71,6 +71,9 @@ const dVasChanges = (s) => {
 };
 const dMoney = (n) => (n < 0 ? "&minus;" : "") + money(Math.abs(n));
 const dDiff = (n) => n === 0 ? "&mdash;" : (n > 0 ? "+" : "&minus;") + money(Math.abs(n));
+// the page hosting these steps: the Delivery persona (this file's page) or the RM's handover (rm.js), which reuses
+// the state, the prices and the actions, and swaps in its own redraw and last step
+const D_HOST = { max: 6, root: "#dv-stage", redraw: () => dRedraw() };
 
 // ---------------------------------------------------------------- the frame: lead pane, stage bar, footer, CarGPT
 function dLead(s) {
@@ -252,55 +255,77 @@ const D_VIEWS = {
       cards: [["Say this", "message-square", "<p>&ldquo;I've sent your updated booking confirmation to your email and phone. It shows the new total and what's left to pay.&rdquo;</p>"]] };
   },
 
-  // D7 · collect the balance, confirm how the car goes, hand it over
+  // D7 · collect the balance, confirm how the car goes, hand it over (the parts are shared with the RM's handover, rm.js)
   D7(s) {
-    const bal = dBalance(s), ready = s.scen !== "notready", out = dOutdated(s), home = s.mode === "home";
-    if (s.delivered) {
-      const refund = bal < 0;
-      const body = `${TU.successHeader({ title: home ? "Delivery handover done" : "Car delivered", sub: `${home ? `Home delivery by logistics &middot; ${D_DAYS.find(d => d[0] === s.day)[1]} ${D_DAYS.find(d => d[0] === s.day)[2]}, 10:42 AM` : `Picked up at ${D_ORDER.hub} &middot; ${s.date.split("-").reverse().join("/")}, ${s.time}`}` })}
-        ${TU.fetchedInfo({ title: "Recorded on the order", items: [["Order status", "DELIVERED"], ["Actual delivery date", home ? `${D_DAYS.find(d => d[0] === s.day)[2]} 2026, 10:42 AM` : `${s.date.split("-").reverse().join("/")} ${s.time}`], ["Mode", home ? (s.free ? "Home delivery &middot; free exception" : "Home delivery") : "Pick-up"], ["Paid", money(dPaid(s))], [refund ? "Refund" : "Balance", refund ? `${money(-bal)} &middot; FinOps task` : money(0)], ["Tax invoice", `v${s.inv}`]], cols: 3, attrs: `data-part="delivered"` })}
-        ${refund ? TU.info(`A FinOps refund task for ${money(-bal)} was created with the delivery.`, { state: "brand" }) : ""}
-        ${s.vas.some(v => v.state !== "Installed" && !v.base && /TINTING|COATING/.test(v.type)) ? TU.info("A product not installed before handover moved to Post delivery - Schmick; the customer is booked in for it.", { state: "brand" }) : ""}`;
-      return { desc: "The task is closed.", right: TU.badge("Delivered", { variant: "success", icon: "check-outline" }), body, hint: "Task closed", main: { act: "none", label: "Delivered", ok: false, icon: "check" } };
-    }
-    // the balance: settled, to collect (a payment link or a receipt), or a refund
-    const sum = TU.paymentDetails([{ label: "DAP", value: money(dPrice(s).dap) }, { label: "Paid", value: money(dPaid(s)) }, "sep", { label: bal < 0 ? "Refund due" : "Balance due", value: money(Math.abs(bal)), highlight: true }], { showShadow: false, attrs: `data-part="bal-sum"` });
-    const collect = bal <= 0 ? TU.info(bal < 0 ? `Refund due ${money(-bal)}. A FinOps refund task is created when the car is delivered.` : "Nothing to collect: the order is settled.", { state: bal < 0 ? "brand" : "positive", icon: bal < 0 ? "info-outline" : "check-outline" })
-      : `${TU.segmentTabs("d-payvia", [["link", "Payment link"], ["receipt", "Bank transfer receipt"]], s.payVia)}
-        ${s.payVia === "link" ? `<div class="tu-btns">${s.linkSent ? TU.badge(`Link for ${money(bal)} sent by SMS and email`, { variant: "success", icon: "check-outline" }) : TU.button(`Send a payment link for ${money(bal)}`, { variant: "primary", size: "medium", icon: "send-line", attrs: `data-d="paylink"` })}<span class="sp"></span>${TU.button("Refresh payment status", { variant: "secondary", size: "small", icon: "arrow-refresh-renew-outline", attrs: `data-d="payref"` })}</div>${s.payChecked && !s.linkSent ? `<small class="dep-note">No link sent yet</small>` : ""}`
-        : `${TU.paymentDetails([...MK.bank, ["Reference", D_ORDER.id], ["Amount", money(bal)]].map(([label, value]) => ({ label, value })), { heading: "Account details", showShadow: false })}
-          ${TU.textInput({ label: "Receipt amount (AUD)", value: s.amount, id: "dv-amt", hint: `At least ${money(bal)}, the balance`, error: s.amtErr, attrs: `data-d-f="amount" inputmode="numeric"` })}
-          ${TU.fileUploadCard({ title: "Payment receipt", description: "JPG, PNG or PDF, up to 5 MB", cta: TU.link("Use a sample", { attrs: `data-d="receipt"` }) })}`}`;
-    const pay = TU.sectionCard({ title: "Balance payment", attrs: `data-part="balance"`, badge: bal > 0 ? { label: "To collect", variant: "warning" } : bal < 0 ? { label: "Refund due", variant: "information" } : { label: "Settled", variant: "success" },
-      items: [sum, collect, out ? `<div class="tu-btns">${TU.info("The price changed here: regenerate the tax invoice.", { state: "warning", icon: "caution-outline" })}${TU.button("Regenerate", { variant: "secondary", size: "small", attrs: `data-d="regen"` })}</div>` : "",
-        s.signed ? "" : `<div class="tu-btns">${TU.badge(`Contract v${s.contractV} on DocuSign: awaiting the customer's signature`, { variant: "warning", icon: "page-check-signed-document-outline" })}<span class="sp"></span>${TU.link("Simulate: the customer signs", { attrs: `data-d="sign"` })}</div>`] });
-    // the delivery mode: booked as pick-up; home delivery costs the fee unless it is the free exception (with a warning)
-    const mode = TU.sectionCard({ title: "Delivery mode", subtitle: `Booked: pick-up at ${D_ORDER.hub}, ${D_ORDER.slot.replace("Today, ", "today, ")}`, attrs: `data-part="mode"`,
-      badge: home ? { label: s.free ? "Free home delivery" : "Changed", variant: "warning" } : { label: "As booked", variant: "neutral" }, items: [
-        TU.choiceTiles("d-mode", [{ value: "pickup", label: "Pick-up at the hub", sub: `${D_ORDER.hub} &middot; ${money(0)}`, icon: "store-outline" }, { value: "home", label: "Home delivery", sub: s.free ? "Free &middot; exception" : money(D_FEE.home), icon: "truck-delivery-outline" }], s.mode, 2),
-        ready || home ? "" : TU.info("<b>The car isn't ready</b> (Refurb GFD open), so it can't be handed over at the hub. Offer free home delivery instead.", { state: "warning", icon: "caution-outline" }),
-        home ? TU.checkbox("Free delivery exception", { checked: s.free, sub: `The car isn't ready at handover: waive the ${money(D_FEE.home)} fee`, attrs: `data-d="free" data-part="free"` }) : ""] });
-    // how it is handed over: at the hub now, or scheduled for logistics
-    const hand = home
-      ? TU.sectionCard({ title: s.scheduled ? "Home delivery scheduled" : "Schedule the home delivery", attrs: `data-part="schedule"`, badge: s.scheduled ? { label: `Logistics &middot; ${D_ORDER.logistics}`, variant: "information" } : null, items: s.scheduled ? [
-          TU.fetchedInfo({ items: [["When", `${D_DAYS.find(d => d[0] === s.day)[1]} ${D_DAYS.find(d => d[0] === s.day)[2]}, ${D_SLOTS.find(x => x[0] === s.slot)[1]}`], ["Where", D_ORDER.address[1]], ["Logistics task", `${D_ORDER.logistics} &middot; created`]], cols: 3 }),
-          TU.info(ready ? "Logistics picks the car up from the hub and hands it over. Their handover marks the delivery done and captures the actual delivery date." : "Logistics picks the car up once Refurb GFD clears, then hands it over. Their handover marks the delivery done.", { state: "brand" }),
-          `<div class="tu-btns"><span class="sp"></span>${TU.link("Simulate: logistics marks it handed over", { attrs: `data-d="handed"` })}</div>`]
-        : [TU.addressCard({ title: D_ORDER.address[0], lines: D_ORDER.address[1], tag: "On the order", action: TU.link("Change") }),
-          TU.dateSlots(`data-d="day"`, D_DAYS.map(([v, l, d, off]) => ({ value: v, label: l, sub: d, disabled: !!off })), s.day),
-          TU.timeSlots(`data-d="slot"`, D_SLOTS.map(([v, l]) => ({ value: v, label: l })), s.slot)] })
-      : TU.sectionCard({ title: "Hand over at the hub", subtitle: "Keys, the documents and a walk round the car; then mark it delivered.", attrs: `data-part="handover"`, items: [
-          `<div class="tu-row2">${TU.textInput({ label: "Actual delivery date", type: "date", value: s.date, id: "dv-date", required: true, attrs: `data-d-f="date"` })}${TU.textInput({ label: "Time", type: "time", value: s.time, id: "dv-time", required: true, attrs: `data-d-f="time"` })}</div>`] });
-    // what still blocks the final action
-    const blocks = [bal > 0 && "collect the balance", out && "regenerate the tax invoice", !s.signed && "get the contract signed", !home && !ready && "the car isn't ready: switch to home delivery", home && !s.scheduled && (!s.day || !s.slot) && "pick a day and a slot"].filter(Boolean);
-    const main = home ? (s.scheduled ? { act: "none", label: "With logistics", ok: false, icon: "truck" } : { act: "schedule", label: "Schedule home delivery", ok: !blocks.length, icon: "calendar-check" })
-      : { act: "deliver", label: "Mark car delivered", ok: !blocks.length, icon: "check" };
+    const bal = dBalance(s), ready = s.scen !== "notready", home = s.mode === "home";
+    if (s.delivered) return { desc: "The task is closed.", right: TU.badge("Delivered", { variant: "success", icon: "check-outline" }), body: dDeliveredBody(s), hint: "Task closed", main: { act: "none", label: "Delivered", ok: false, icon: "check" } };
+    const blocks = dHandBlocks(s);
     return { desc: "Collect anything owed, confirm how the car goes, then hand it over.", right: TU.badge(bal > 0 ? `${money(bal)} to collect` : bal < 0 ? `${money(-bal)} refund` : "Settled", { variant: bal > 0 ? "warning" : "success", attrs: `data-part="bal-badge"` }),
-      body: pay + mode + hand, hint: s.scheduled ? "Waiting for the logistics handover" : blocks.length ? `To go: ${blocks.join(", ")}` : home ? "Ready to schedule" : "Ready to hand over",
-      main, cards: ready ? [["Handover", "key-round", "<p>Walk the customer round the car, hand over both keys and the documents, then mark it delivered.</p>"]]
+      body: dBalanceCard(s, true) + dModeCard(s) + dHandCard(s), hint: s.scheduled ? "Waiting for the logistics handover" : blocks.length ? `To go: ${blocks.join(", ")}` : home ? "Ready to schedule" : "Ready to hand over",
+      main: dHandMain(s, blocks), cards: ready ? [["Handover", "key-round", "<p>Walk the customer round the car, hand over both keys and the documents, then mark it delivered.</p>"]]
         : [["Say this", "message-square", "<p>&ldquo;Your car needs a small touch-up before it's perfect. We'll deliver it to your home tomorrow, free of charge.&rdquo;</p>"]] };
   },
 };
+
+
+// ---------------------------------------------------------------- the handover parts, shared by D7 and the RM's handover
+// the delivered state: what was recorded on the order
+function dDeliveredBody(s) {
+  const bal = dBalance(s), home = s.mode === "home", refund = bal < 0;
+  const day = D_DAYS.find(d => d[0] === s.day);
+  return `${TU.successHeader({ title: home ? "Delivery handover done" : "Car delivered", sub: `${home ? `Home delivery by logistics &middot; ${day[1]} ${day[2]}, 10:42 AM` : `Picked up at ${D_ORDER.hub} &middot; ${s.date.split("-").reverse().join("/")}, ${s.time}`}` })}
+    ${TU.fetchedInfo({ title: "Recorded on the order", items: [["Order status", "DELIVERED"], ["Actual delivery date", home ? `${day[2]} 2026, 10:42 AM` : `${s.date.split("-").reverse().join("/")} ${s.time}`], ["Mode", home ? (s.free ? "Home delivery &middot; free exception" : "Home delivery") : "Pick-up"], ["Paid", money(dPaid(s))], [refund ? "Refund" : "Balance", refund ? `${money(-bal)} &middot; FinOps task` : money(0)], ["Tax invoice", `v${s.inv}`]], cols: 3, attrs: `data-part="delivered"` })}
+    ${refund ? TU.info(`A FinOps refund task for ${money(-bal)} was created with the delivery.`, { state: "brand" }) : ""}
+    ${s.vas.some(v => v.state !== "Installed" && !v.base && /TINTING|COATING/.test(v.type)) ? TU.info("A product not installed before handover moved to Post delivery - Schmick; the customer is booked in for it.", { state: "brand" }) : ""}`;
+}
+// the balance: settled, to collect (a payment link or a receipt), or a refund. docs: repeat the invoice and contract
+// warnings inside the card (D7, where they sit on another step); the RM's single page has its own card for them
+function dBalanceCard(s, docs) {
+  const bal = dBalance(s), out = dOutdated(s);
+  const sum = TU.paymentDetails([{ label: "DAP", value: money(dPrice(s).dap) }, { label: "Paid", value: money(dPaid(s)) }, "sep", { label: bal < 0 ? "Refund due" : "Balance due", value: money(Math.abs(bal)), highlight: true }], { showShadow: false, attrs: `data-part="bal-sum"` });
+  const collect = bal <= 0 ? TU.info(bal < 0 ? `Refund due ${money(-bal)}. A FinOps refund task is created when the car is delivered.` : "Nothing to collect: the order is settled.", { state: bal < 0 ? "brand" : "positive", icon: bal < 0 ? "info-outline" : "check-outline" })
+    : `${TU.segmentTabs("d-payvia", [["link", "Payment link"], ["receipt", "Bank transfer receipt"]], s.payVia)}
+      ${s.payVia === "link" ? `<div class="tu-btns">${s.linkSent ? TU.badge(`Link for ${money(bal)} sent by SMS and email`, { variant: "success", icon: "check-outline" }) : TU.button(`Send a payment link for ${money(bal)}`, { variant: "primary", size: "medium", icon: "send-line", attrs: `data-d="paylink"` })}<span class="sp"></span>${TU.button("Refresh payment status", { variant: "secondary", size: "small", icon: "arrow-refresh-renew-outline", attrs: `data-d="payref"` })}</div>${s.payChecked && !s.linkSent ? `<small class="dep-note">No link sent yet</small>` : ""}`
+      : `${TU.paymentDetails([...MK.bank, ["Reference", D_ORDER.id], ["Amount", money(bal)]].map(([label, value]) => ({ label, value })), { heading: "Account details", showShadow: false })}
+        ${TU.textInput({ label: "Receipt amount (AUD)", value: s.amount, id: "dv-amt", hint: `At least ${money(bal)}, the balance`, error: s.amtErr, attrs: `data-d-f="amount" inputmode="numeric"` })}
+        ${TU.fileUploadCard({ title: "Payment receipt", description: "JPG, PNG or PDF, up to 5 MB", cta: TU.link("Use a sample", { attrs: `data-d="receipt"` }) })}`}`;
+  return TU.sectionCard({ title: "Balance payment", attrs: `data-part="balance"`, badge: bal > 0 ? { label: "To collect", variant: "warning" } : bal < 0 ? { label: "Refund due", variant: "information" } : { label: "Settled", variant: "success" },
+    items: [sum, collect, docs && out ? `<div class="tu-btns">${TU.info("The price changed here: regenerate the tax invoice.", { state: "warning", icon: "caution-outline" })}${TU.button("Regenerate", { variant: "secondary", size: "small", attrs: `data-d="regen"` })}</div>` : "",
+      docs && !s.signed ? `<div class="tu-btns">${TU.badge(`Contract v${s.contractV} on DocuSign: awaiting the customer's signature`, { variant: "warning", icon: "page-check-signed-document-outline" })}<span class="sp"></span>${TU.link("Simulate: the customer signs", { attrs: `data-d="sign"` })}</div>` : ""] });
+}
+// the delivery mode: booked as pick-up; home delivery costs the fee unless it is the free exception (with a warning)
+function dModeCard(s) {
+  const ready = s.scen !== "notready", home = s.mode === "home";
+  return TU.sectionCard({ title: "Delivery mode", subtitle: `Booked: pick-up at ${D_ORDER.hub}, ${D_ORDER.slot.replace("Today, ", "today, ")}`, attrs: `data-part="mode"`,
+    badge: home ? { label: s.free ? "Free home delivery" : "Changed", variant: "warning" } : { label: "As booked", variant: "neutral" }, items: [
+      TU.choiceTiles("d-mode", [{ value: "pickup", label: "Pick-up at the hub", sub: `${D_ORDER.hub} &middot; ${money(0)}`, icon: "store-outline" }, { value: "home", label: "Home delivery", sub: s.free ? "Free &middot; exception" : money(D_FEE.home), icon: "truck-delivery-outline" }], s.mode, 2),
+      ready || home ? "" : TU.info("<b>The car isn't ready</b> (Refurb GFD open), so it can't be handed over at the hub. Offer free home delivery instead.", { state: "warning", icon: "caution-outline" }),
+      home ? TU.checkbox("Free delivery exception", { checked: s.free, sub: `The car isn't ready at handover: waive the ${money(D_FEE.home)} fee`, attrs: `data-d="free" data-part="free"` }) : ""] });
+}
+// how it is handed over: at the hub now, or scheduled for logistics
+function dHandCard(s) {
+  const ready = s.scen !== "notready", home = s.mode === "home", day = D_DAYS.find(d => d[0] === s.day), slot = D_SLOTS.find(x => x[0] === s.slot);
+  return home
+    ? TU.sectionCard({ title: s.scheduled ? "Home delivery scheduled" : "Schedule the home delivery", attrs: `data-part="schedule"`, badge: s.scheduled ? { label: `Logistics &middot; ${D_ORDER.logistics}`, variant: "information" } : null, items: s.scheduled ? [
+        TU.fetchedInfo({ items: [["When", `${day[1]} ${day[2]}, ${slot[1]}`], ["Where", D_ORDER.address[1]], ["Logistics task", `${D_ORDER.logistics} &middot; created`]], cols: 3 }),
+        TU.info(ready ? "Logistics picks the car up from the hub and hands it over. Their handover marks the delivery done and captures the actual delivery date." : "Logistics picks the car up once Refurb GFD clears, then hands it over. Their handover marks the delivery done.", { state: "brand" }),
+        `<div class="tu-btns"><span class="sp"></span>${TU.link("Simulate: logistics marks it handed over", { attrs: `data-d="handed"` })}</div>`]
+      : [TU.addressCard({ title: D_ORDER.address[0], lines: D_ORDER.address[1], tag: "On the order", action: TU.link("Change") }),
+        TU.dateSlots(`data-d="day"`, D_DAYS.map(([v, l, d, off]) => ({ value: v, label: l, sub: d, disabled: !!off })), s.day),
+        TU.timeSlots(`data-d="slot"`, D_SLOTS.map(([v, l]) => ({ value: v, label: l })), s.slot)] })
+    : TU.sectionCard({ title: "Hand over at the hub", subtitle: "Keys, the documents and a walk round the car; then mark it delivered.", attrs: `data-part="handover"`, items: [
+        `<div class="tu-row2">${TU.textInput({ label: "Actual delivery date", type: "date", value: s.date, id: "dv-date", required: true, attrs: `data-d-f="date"` })}${TU.textInput({ label: "Time", type: "time", value: s.time, id: "dv-time", required: true, attrs: `data-d-f="time"` })}</div>`] });
+}
+// what still blocks the final action
+function dHandBlocks(s) {
+  const bal = dBalance(s), ready = s.scen !== "notready", home = s.mode === "home";
+  return [bal > 0 && "collect the balance", dOutdated(s) && "regenerate the tax invoice", !s.signed && "get the contract signed", !home && !ready && "the car isn't ready: switch to home delivery", home && !s.scheduled && (!s.day || !s.slot) && "pick a day and a slot"].filter(Boolean);
+}
+function dHandMain(s, blocks) {
+  const home = s.mode === "home";
+  return home ? (s.scheduled ? { act: "none", label: "With logistics", ok: false, icon: "truck" } : { act: "schedule", label: "Schedule home delivery", ok: !blocks.length, icon: "calendar-check" })
+    : { act: "deliver", label: "Mark car delivered", ok: !blocks.length, icon: "check" };
+}
 
 // the free delivery exception: a warning the delivery associate confirms
 function dModal(s) {
@@ -380,7 +405,7 @@ function dRedraw() {
   if (sc2 && DS.step === step) sc2.scrollTop = top;
 }
 function dFit() {
-  const stage = $d("#dv-stage"), dev = stage.querySelector(".dev");
+  const stage = $d(D_HOST.root), dev = stage && stage.querySelector(".dev");
   if (!dev) return;
   const narrow = window.matchMedia("(max-width: 760px)").matches;
   let k = (stage.clientWidth - 38) / 1180;
@@ -396,7 +421,7 @@ function dFit() {
 function dAct(a, el) {
   const s = DS, v = el.dataset.v;
   switch (a) {
-    case "next": s.step = Math.min(6, s.step + 1); break;
+    case "next": s.step = Math.min(D_HOST.max, s.step + 1); break;
     case "prev": s.step = Math.max(0, s.step - 1); break;
     case "reset": DS = dNew(s.scen); break;
     case "vas-rm": s.vas = s.vas.filter(x => x.name !== v); break;
@@ -437,14 +462,14 @@ function dAct(a, el) {
     case "deliver": s.delivered = true; break;
     default: return;
   }
-  dRedraw();
+  D_HOST.redraw();
 }
 function dMount() {
-  const scr = $d("#dv-stage .scr");
+  const scr = $d(`${D_HOST.root} .scr`);
   scr.querySelectorAll("[data-d-f]").forEach(f => {
     const k = f.dataset.dF;
     const set = () => { if (k === "dval") DS.dForm.value = f.value; else if (k === "reason") DS.dForm.reason = f.value; else DS[k] = f.value; };
-    if (f.tagName === "SELECT") f.addEventListener("change", () => { set(); if (k === "addType") DS.addPlan = ""; dRedraw(); });
+    if (f.tagName === "SELECT") f.addEventListener("change", () => { set(); if (k === "addType") DS.addPlan = ""; D_HOST.redraw(); });
     else f.addEventListener("input", set);
   });
 }
@@ -470,4 +495,5 @@ function dBoot() {
   window.addEventListener("resize", dFit);
   dRender();
 }
-dBoot();
+// the Delivery persona's own page boots here; rm.html loads this file for its parts and boots itself
+if ($d("#dv-rail")) dBoot();

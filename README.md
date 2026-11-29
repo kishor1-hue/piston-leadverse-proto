@@ -101,3 +101,12 @@ A third page, for the Yardie who brings a booked car from the yard to the SA (PI
 - **Stage 2, drop and key handover (when the customer checks in).** Y4 Drive over: the Bring task with the token and the SA, scan the key. Y5 Park at the hub: a bay (the target one preselected), the odometer and any new marks; the order goes to CAR AT HUB and the TV to Car ready. Y6 Key handover: to the SA, confirmed by the 4-digit code on the SA's tablet; the spare key stays in the key box.
 
 The spec beside each screen lists the properties its tap updates (the yard tasks, the car, the key, the TD order, the ground TV, the SA's task), live from the form; the Properties view lists all of them. Code: `yardie.js` (state, screens, properties, spec), `yardie.css`; it reuses `piston-data.js`, `piston-screens.js` and `dls.js`.
+
+## The RM's delivery handover (`rm.html`, `/rm`)
+
+For the next month the RM, not a delivery associate, hands the car over (Australia). Two steps on the RM's Leadverse task, after the delivery is booked:
+
+- **R1 Changes and balance**, one page: VAS, the rego term, a discount, the tax invoice and the contract (with the updated booking confirmation), and the balance. Chips on top show each part's status and jump to it; Next stays off until the money is settled.
+- **R2 Handover:** pick-up at the hub with the actual date, or home delivery (the fee, or the free delivery exception behind a warning) with a logistics task.
+
+The Delivery persona (`/delivery`) is unchanged. `rm.js` reuses `delivery.js` (its state, prices, actions and the handover parts, which `delivery.js` now exposes as functions) through `D_HOST`, plus `rm.css`.
