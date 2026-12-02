@@ -1,0 +1,80 @@
+/* Add disposition: the CTA beside Details & contacts, and the CMS form in a Turbo UI modal (disposition.js) */
+.v2-sec.df-sec{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+.v2-sec.df-sec .df-open{text-transform:none; letter-spacing:0; font-size:11.5px; font-weight:600; height:26px; padding:0 9px; color:var(--v-ink);}
+.df-open .icon{width:13px !important; height:13px !important;}
+.df-last{display:flex; align-items:flex-start; gap:7px; margin:0 2px 8px; padding:7px 9px; border-radius:8px; background:var(--v-primary-soft); color:var(--v-ink); font-size:11.5px; line-height:1.35;}
+.df-last[hidden]{display:none;}
+.df-last .icon{width:13px !important; height:13px !important; flex:none; margin-top:1px; color:var(--v-primary);}
+.df-last small{display:block; font-size:9.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--v-muted);}
+.v2-ch .df-open{margin-left:8px;}
+
+/* the modal: wider than the DLS default, the body scrolls, the action sits in the footer */
+.df-modal .ct{width:660px; max-height:724px; display:flex; flex-direction:column;}
+.df-modal .hd{align-items:flex-start; padding:16px 20px 14px 24px;}
+.df-modal .hd p{margin:3px 0 0; font-size:13px; color:var(--tu-text-secondary);}
+.df-modal .df-hr{display:flex; align-items:center; gap:14px; flex:none;}
+.df-modal .df-hr .tu-cb{min-height:0; font-size:12.5px; color:var(--tu-text-secondary); gap:7px;}
+.df-modal .df-hr .tu-cb .box{width:16px; height:16px; border-radius:5px;}
+.df-modal .x{width:32px; height:32px; border-radius:9999px; border:1px solid var(--tu-border-secondary); align-items:center; justify-content:center;}
+.df-modal .bdy{flex:1; min-height:0; overflow:auto; gap:0; padding:16px 20px;}
+.df-card{background:var(--tu-surface); border:1px solid var(--tu-border-tertiary); border-radius:16px; padding:20px 22px 22px; display:flex; flex-direction:column; gap:16px;}
+.df-title h3{margin:0; font-size:22px; line-height:1.25; font-weight:700; color:var(--tu-text-primary);}
+.df-title p{margin:4px 0 0; font-size:13.5px; color:var(--tu-text-secondary);}
+.df-hblk{padding-top:14px; border-top:1px solid var(--tu-border-tertiary); margin-bottom:-4px;}
+.df-hblk[hidden]{display:none;}
+.df-h{margin:0; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--tu-text-secondary);}
+.df-hp{margin:4px 0 0; font-size:13px; color:var(--tu-text-secondary);}
+
+/* a field: the control, the helper, the error; a field that just appeared flashes once */
+.df-f{display:flex; flex-direction:column; gap:6px; border-radius:12px; margin:-4px -8px; padding:4px 8px;}
+.df-f[hidden]{display:none;}
+.df-f.new{animation:df-in 1.1s ease-out;}
+@keyframes df-in{0%{background:var(--tu-brand-50); box-shadow:0 0 0 2px var(--tu-brand-100);} 100%{background:transparent; box-shadow:0 0 0 2px transparent;}}
+.df-f.off{opacity:.55;}
+.df-f .df-lb, .df-f .tu-radios .lbl, .df-cbs .lbl{font-size:14px; font-weight:500; color:var(--tu-text-primary);}
+.df-f .tu-dd select{height:44px;}
+.df-f .tu-ti textarea{height:84px;}
+.df-hl{font-size:12.5px; line-height:1.36; color:var(--tu-text-secondary);}
+.df-er{font-size:12.5px; line-height:1.36; color:var(--tu-red-500);}
+.df-er[hidden]{display:none;}
+.df-f.err select, .df-f.err input, .df-f.err textarea, .df-f.err .df-money{border-color:var(--tu-red-500);}
+.df-f.err .tu-radio .rd, .df-f.err .tu-cb .box{border-color:var(--tu-red-500);}
+.df-f .tu-radios.df-col .row{flex-direction:column; gap:10px;}
+.df-cbs{display:flex; flex-direction:column; gap:6px;}
+.df-cbl{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px 16px;}
+.df-cbl .tu-cb{min-height:34px;}
+.df-money{display:flex; align-items:center; height:44px; border-radius:12px; border:1px solid var(--tu-border-secondary); background:var(--tu-surface); overflow:hidden;}
+.df-money:focus-within{border-color:var(--tu-brand);}
+.df-money span{padding:0 4px 0 14px; color:var(--tu-text-secondary); font-size:15px;}
+.df-money input{flex:1; min-width:0; height:100% !important; border:none !important; border-radius:0 !important; padding:0 14px 0 4px !important; background:transparent !important;}
+.df-ro{display:flex; flex-direction:column; gap:4px;}
+
+/* the rules, from the JSON, under the toggle in the header */
+.df-rule{display:none; align-items:flex-start; gap:6px; align-self:flex-start; max-width:100%; margin-bottom:2px; padding:4px 8px; border-radius:8px; background:var(--tu-brand-25); border:1px dashed var(--tu-brand-200); color:var(--tu-text-secondary-active); font-size:11.5px; line-height:1.4;}
+.df-modal.rules .df-rule{display:inline-flex;}
+.df-rule .tui{color:var(--tu-brand); margin-top:2px;}
+.df-rule b{font-weight:600; color:var(--tu-text-primary);}
+.df-rule i{font-style:normal; font-weight:600; color:var(--tu-brand);}
+.df-rule code{margin-left:6px; font-family:var(--mono, ui-monospace, Menlo, monospace); font-size:10.5px; color:var(--tu-text-tertiary);}
+
+/* the footer: the count, then the full-width save */
+.df-ft{display:flex; flex-direction:column; gap:8px; padding:12px 20px 16px; border-top:1px solid var(--tu-border-tertiary); background:var(--tu-surface);}
+.df-ft .tu-btn{width:100%; justify-content:center;}
+.df-count{font-size:12.5px; color:var(--tu-text-secondary); text-align:center;}
+.df-count .bad{color:var(--tu-red-500); font-weight:600;}
+.df-btns{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+
+/* saved: what was recorded, and the request it sends */
+.df-sum{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 18px; padding:14px 16px; border-radius:12px; background:var(--tu-surface-subtle);}
+.df-sum small{display:block; font-size:12px; color:var(--tu-text-secondary);}
+.df-sum b{font-size:14px; font-weight:500; color:var(--tu-text-primary); word-break:break-word;}
+.df-req summary{display:flex; align-items:center; gap:6px; cursor:pointer; list-style:none; font-size:13.5px; font-weight:500; color:var(--tu-brand);}
+.df-req summary::-webkit-details-marker{display:none;}
+.df-req[open] summary .tui{transform:rotate(180deg);}
+.df-req pre{margin:10px 0 0; max-height:240px; overflow:auto; padding:12px 14px; border-radius:12px; background:var(--tu-surface-tertiary); color:var(--tu-text-primary); font-family:var(--mono, ui-monospace, Menlo, monospace); font-size:11.5px; line-height:1.5; white-space:pre;}
+.df-modal .tu-info code{font-family:var(--mono, ui-monospace, Menlo, monospace); font-size:12px;}
+/* where the CTA sits without a lead pane: the video TD's content header, the receptionist's Today row */
+.df-hright{display:flex; align-items:center; gap:8px; flex:none;}
+.v2-btn.df-ib{width:28px; padding:0; justify-content:center; margin-left:6px;}
+.v2-btn.df-ib .icon{width:14px !important; height:14px !important;}
+.v2-df .df-open{font-size:12.5px; height:32px;}

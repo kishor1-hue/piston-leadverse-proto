@@ -288,6 +288,8 @@ function highlightPart(n, on) {
 
 // in-screen behaviour: exits (data-go), chips, switches, OTP, tabs, flows, overlays, zones, signature
 function mountScreen(root) {
+  // Add disposition: the CTA on any visit screen opens the CMS form (disposition.js)
+  if (typeof mountDispo === "function") mountDispo(root);
   root.querySelectorAll("[data-go]").forEach(el => el.addEventListener("click", (e) => {
     e.preventDefault(); e.stopPropagation();
     if (el.disabled) return;
@@ -882,6 +884,11 @@ function renderChanges() {
     <h1 class="doc-h">What changed after review</h1>
     <p class="doc-sub">Notes on the PISTON board, how the calling team works, the Leadverse TD Journey design file, Australia, and the latest walk through the ground journey. Here is what each one does to the journey and to the screens.</p>
     <div class="chg-cards">
+      <div class="chg-card wide"><div class="q">&ldquo;In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value&rdquo;</div><h4>Add disposition on every visit screen, from the CMS form JSON</h4>
+        <div class="ba"><span class="k">Before</span><span class="seq">The disposition only at the end: N1 for a video TD, or Customer left in the footer menu</span><span class="k">After</span><span class="seq"><em>Add disposition</em> on every screen from check-in to the close &rarr; the <em>Test Drive Disposition</em> form, its fields appearing from the answers &rarr; <em>Save disposition</em></span></div>
+        <p><b>Where.</b> Beside Details &amp; contacts in the lead pane (S1 to N7), in the content header of a video TD, and on the receptionist's Today row at check-in (a no-show or a rebook). Try it at ${stepLink("T2", "", { market: "au", track: "booked" })} or ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
+        <p><b>The form is the CMS export, unchanged.</b> Each field's visible and required conditions run live: Test Drive Done brings the date, manned, deposit and disposition; Deposit paid brings the deal details (sales promise, contract, discount, DAP, payment mode, trade-in, EW/VAS); Deposit not paid brings the reasons, and each reason its own notes. A field that hides is cleared, so the fields under it go too. Show the rules writes each condition under its field.</p>
+        <p><b>Save</b> checks the required fields that are showing, then shows the answers and the request it sends to <code>SUBMIT_TD_DISPOSITION</code>, hidden fields empty. A new export pasted into <code>td-disposition-form.js</code> renders with no other change.</p></div>
       <div class="chg-card wide"><div class="q">&ldquo;A new route for Registration, from HubSpot: first read-only pre-checks, and whether the customer opted for rego (editable when they didn't, since CX may ask later); then fill the registration data, upload the documents and update the status to registered. Some orders come without rego. The left panel lists every registration property, as in HubSpot&rdquo;</div><h4>A new page: the Registration persona</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">HubSpot 06_Registration: the ticket opens at To be Registered; one save sets the rego number, the expiry and Registration Complete; an EGC sale is moved to No Rego - EGC Sale by hand</span><span class="k">After</span><span class="seq"><em>G1 Pre-checks</em> (read-only; the rego option editable when not opted) &rarr; <em>G2 Register the car</em> (details, documents, status), at <a class="linklike" href="registration.html">/registration</a></span></div>
         <p><b>Pre-checks.</b> The customer's licence and address against the delivery state, the car (VIN, engine, body, build and compliance dates), the order (finance GFD, RWC, delivery date) and the rego option. Opted: read-only. Not opted (9% of deposits since 1 Sep): keep it as an EGC sale, which closes the ticket, or add rego, which updates the deal and gives the RM a task to collect the difference.</p>

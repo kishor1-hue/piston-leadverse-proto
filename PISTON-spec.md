@@ -4504,6 +4504,58 @@ One journey, one check-in form, one set of states. A market changes defaults, do
 
 Notes on the PISTON board, how the calling team works, the Leadverse TD Journey design file, Australia, and the latest walk through the ground journey. Here is what each one does to the journey and to the screens.
 
+#### Add disposition on every visit screen, from the CMS form JSON
+
+> **Feedback:** “In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value”
+
+- **Before:** The disposition only at the end: N1 for a video TD, or Customer left in the footer menu
+- **After:** *Add disposition* on every screen from check-in to the close → the *Test Drive Disposition* form, its fields appearing from the answers → *Save disposition*
+
+**Where.** Beside Details & contacts in the lead pane (S1 to N7), in the content header of a video TD, and on the receptionist's Today row at check-in (a no-show or a rebook). Try it at T2 or N2.
+
+**The form is the CMS export, unchanged.** Each field's visible and required conditions run live: Test Drive Done brings the date, manned, deposit and disposition; Deposit paid brings the deal details (sales promise, contract, discount, DAP, payment mode, trade-in, EW/VAS); Deposit not paid brings the reasons, and each reason its own notes. A field that hides is cleared, so the fields under it go too. Show the rules writes each condition under its field.
+
+**Save** checks the required fields that are showing, then shows the answers and the request it sends to SUBMIT_TD_DISPOSITION, hidden fields empty. A new export pasted into td-disposition-form.js renders with no other change.
+
+#### A new page: the Registration persona
+
+> **Feedback:** “A new route for Registration, from HubSpot: first read-only pre-checks, and whether the customer opted for rego (editable when they didn't, since CX may ask later); then fill the registration data, upload the documents and update the status to registered. Some orders come without rego. The left panel lists every registration property, as in HubSpot”
+
+- **Before:** HubSpot 06_Registration: the ticket opens at To be Registered; one save sets the rego number, the expiry and Registration Complete; an EGC sale is moved to No Rego - EGC Sale by hand
+- **After:** *G1 Pre-checks* (read-only; the rego option editable when not opted) → *G2 Register the car* (details, documents, status), at /registration
+
+**Pre-checks.** The customer's licence and address against the delivery state, the car (VIN, engine, body, build and compliance dates), the order (finance GFD, RWC, delivery date) and the rego option. Opted: read-only. Not opted (9% of deposits since 1 Sep): keep it as an EGC sale, which closes the ticket, or add rego, which updates the deal and gives the RM a task to collect the difference.
+
+**Register the car.** The number, the expiry, the fees and the payment mode; for VIC also the created date, the check digit and the TAC charge, which HubSpot leaves empty on every completed ticket today. The certificate and the receipt (and the CTP green slip in NSW), the plates fitted, and the state's status steps (VIC certificate, QLD submitted) up to Registration Complete.
+
+**The left panel** lists the ticket, the rego on the order, the registration, the vehicle, the customer and the order, each property under its HubSpot label; the spec shows which ones each step's tap updates.
+
+#### A new page: the RM's delivery handover, in two steps
+
+> **Feedback:** “For the next month the RM does the delivery handover. Keep the Delivery persona route as it is. In a new RM route, after the delivery is booked, stitch VAS, discount, rego, the contract and the balance payment into one page; the last page is the handover”
+
+- **Before:** Delivery persona: D1 car prep → D2 VAS → D3 rego → D4 discount → D5 invoice → D6 confirmation → D7 balance and handover
+- **After:** RM, at /rm: *R1 Changes and balance* (VAS, rego, discount, invoice and contract, balance on one page) → *R2 Handover*. /delivery is unchanged
+
+**One page for everything that changes the money.** A Turbo UI SectionCard per part, with chips on top that turn green as each part is settled and jump to it. The order summary (DAP at booking, DAP now, paid, balance) and the four delivery gates sit above them.
+
+**Next stays off until it's settled.** The tax invoice current, the contract signed, the updated confirmation sent, any discount approved and the balance collected. Then the handover: pick-up at the hub with the actual date, or home delivery (the fee, or the free exception behind a warning) with a logistics day and slot.
+
+**Same logic as the Delivery persona.** The page reuses its state, prices and actions, so the two routes can't drift apart.
+
+#### A new page: the Yardie persona
+
+> **Feedback:** “A form, a journey view where the Yardie collects the car to prepare it, then drops it with the key handover: two stages, mobile and desktop friendly, with the properties each one updates”
+
+- **Before:** S2 Car to the hub: two taps on the Yardie's phone, Picked up and At the hub
+- **After:** *1 Collect and prep*: Y1 Pick up, Y2 Prep, Y3 Park ready → *2 Drop and key handover*: Y4 Drive over, Y5 Park at the hub, Y6 Key handover, at /yardie
+
+**Collect and prep, the day before.** Scan the key tag (or type the plate), the odometer, the fuel and a photo of each side; tick the six-item prep checklist with the fuel at least half, or report an issue, which puts the car on hold with a Refurb ticket; park in the ready row and put the key back in its slot. The booking's car readiness turns green.
+
+**Drop and key handover, at check-in.** The Bring task arrives with the token and the SA. Scan the key, drive over, park at a bay (the target one preselected), check the odometer and any new marks, then hand the key to the SA, confirmed by the 4-digit code on the SA's tablet. The order goes to CAR AT HUB, the ground TV to Car ready.
+
+**The properties.** The spec beside each screen lists what its tap updates, live from the form: the yard tasks, the car, the key, the TD order, the ground TV and the SA's task. The Properties view lists all of them. The page switches between the Yardie's phone and Leadverse web, in the UAE or Australia.
+
 #### BYOF at the checkout asks about the loan, then goes on to the deposit
 
 > **Feedback:** “In the checkout, when the payment mode is BYOF, ask these questions: the deposit they can pay, how they are organising the loan (broker, direct lender, novated lease), the lender, and for a broker the rate and weekly repayment; then the same journey”

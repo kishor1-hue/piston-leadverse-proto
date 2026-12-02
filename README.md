@@ -67,6 +67,7 @@ Deep links: `#booked-I1`, `#booked-P3a`, `#walkin-T2`, `#vtd-O5`, `#blueprint`, 
 - `piston.js`: the viewer.
 - `piston.css`: the viewer and the TD Journey components.
 - `dls.js`, `dls.css`, `fonts/turbo-ui-icons.woff2`: Turbo UI, the CARS24 DLS ([CSPL-CARS24/turbo-ui](https://github.com/CSPL-CARS24/turbo-ui)), as plain markup. Each helper in `dls.js` mirrors one `@cspl/*` component (SectionCard, DataTable, Badge, PaymentDetailsCard, Chip, FileUploadCard, CarContextCard, Dropdown, LinkButton, NotchTabs, SegmentTabs, FetchedInfoCard, Stepper, ChoiceTile, Checkbox, RadioButton, RangeSlider, TextInput, Coupon, AddressCard, PaymentTile, NoDataFound, Button, InformationMessage, Modal) with its tokens in `dls.css` and the DLS icon font. A screen's action area (between the stage bar and the footer) opts in with `dls: true` on `callTask` or `visit`; the Leadverse shell around it is unchanged. On it: P7d (the deposit, with the order's Payments and Price breakup tables) and the SA's task (T1, T2, T3, O1, N2). `tools/dls-icons.js` writes the icon rules from the turbo-ui checkout.
+- `td-disposition-form.js`, `disposition.js`, `disposition.css`: Add disposition. The first is the CMS form JSON as exported, unchanged; the second renders any such export on Turbo UI with its conditions live. See [Add disposition](#add-disposition-the-cms-form-on-every-visit-screen).
 - `style.css`: shared Leadverse tokens and base styles, also used by the Test Drive Console.
 - `theme.js`: the Light / Dark toggle.
 - `artifact-entry.html`: the same page without the document wrapper, for publishing as a Claude artifact.
@@ -119,3 +120,19 @@ The registration team's work on the HubSpot 06_Registration ticket (Australia; V
 - **G2 Register the car:** the registration number, the expiry, the fees and the payment mode (VIC also the created date, the check digit and the TAC charge), the documents (certificate, receipt; NSW the CTP green slip), the plates fitted, and the state's status steps up to Registration Complete.
 
 The left panel lists every registration property under its HubSpot label; the spec shows the HubSpot properties each step updates. Code: `registration.js`, `registration.css`.
+
+## Add disposition: the CMS form on every visit screen
+
+From check-in to the close (the I, S, T, O and N steps), the screen has an **Add disposition** button: beside Details & contacts in the lead pane, in the content header of a video TD, and as a row action (or in the live check-in drawer) on the receptionist's Today list. It opens the **Test Drive Disposition** form in a Turbo UI modal.
+
+The form is the CMS (Assembly form builder) export, kept as it is in `td-disposition-form.js`. To change the form, paste a new export over that object; `disposition.js` renders whatever it holds:
+
+- **Show and hide.** A field shows when its `conditions.visible` list is empty or holds, joined by `meta.fieldConditionLogicOperator` (AND). Operators: `equals`, `notEquals`, `in`, `notIn`, `contains` (a value in a checkbox list), `notContains`, `isEmpty`, `isNotEmpty`, `greaterThan`, `lessThan` and their snake-case forms.
+- **Clearing.** When a field hides, its value is cleared (`runtime.clearHiddenFieldValues`), which can hide the fields under it in turn. Picking another Test Drive Status after filling the deal details clears them all.
+- **Required.** `required: true`, or a `conditions.required` list that holds; only shown fields are checked. Save shows each field's `errorMessages.required` and scrolls to the first one; email, `validation.min` and `maxLength` are checked too.
+- **Headings.** A content heading hides while no field under it shows.
+- **Save** builds the request of `navigation.next`: the `SUBMIT_TD_DISPOSITION` body with `{{field}}` and `{{context_*}}` filled in, hidden fields empty (`runtime.submitHiddenFields: false`). The prototype shows that request and the answers; it doesn't send it. The lead pane then shows the last disposition.
+- **Show the rules**, a toggle in the modal header, writes each field's condition under it (for example, Shows when Test Drive Status is Test Drive Done and Deposit paid is Yes, required when shown) with its field key.
+
+The Sales Associate (`ticket_owner`) is prefilled with the SA who has the visit (the operator for a video TD); at the receptionist's check-in it starts empty, since no SA is assigned yet.
+

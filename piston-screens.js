@@ -126,6 +126,9 @@ const crumbOf = (...parts) => parts.map((p, i) => i === parts.length - 1 ? `<b>$
 const PRE_DL = ["I1", "I2", "S1", "S2", "T1", "T2"];
 // the queue token shows while the customer is on the floor; it is not the payment token of N2
 const ON_FLOOR = ["I2", "S1", "S2", "T1", "T2", "T3", "O1", "N2"];
+// Add disposition (disposition.js): on every screen of the visit, from check-in to the close, the CTA opens the CMS
+// Test Drive Disposition form. Pages without the script (the persona routes) don't show it
+const DISPO_AT = (stepId) => typeof dispoBtn === "function" && "ISTON".includes(stepId[0]);
 function leadPane(t, stepId, opts = {}) {
   const p = PEOPLE[t], v = VISIT[t];
   const [tone, label, pillAttrs] = opts.pill || (t === "vtd" && PILL_VTD[stepId]) || PILL[stepId] || ["grey", "Open"];
@@ -139,7 +142,7 @@ function leadPane(t, stepId, opts = {}) {
     <div class="v2-ltabs"><span class="on">${ic("user")}Contact</span><span>${ic("wallet")}Finance</span><span>${ic("file-text")}Documents</span><span>${ic("history")}Activity</span></div>
     <div class="v2-lscroll">
       ${ai.length ? `<div class="v2-ai"><div class="k">${ic("sparkles")}AI Summary</div><ul>${ai.map(x => `<li>${x}</li>`).join("")}</ul></div>` : ""}
-      <div class="v2-sec">Details &amp; contacts</div>
+      ${DISPO_AT(stepId) ? `<div class="v2-sec df-sec">Details &amp; contacts${dispoBtn(t, stepId)}</div>${dispoLast(t)}` : `<div class="v2-sec">Details &amp; contacts</div>`}
       <div class="v2-group">
         <div class="v2-f"><div><small>${idLabel}</small><b>${idVal}</b></div><span class="v2-copy">${ic("copy")}</span></div>
         <div class="v2-f"><div><small>Phone</small><b>${p.phone}</b></div><div class="v2-acts">${isLead ? `<span class="edit" title="Edit">${ic("pencil")}</span>` : ""}<span class="call">${ic("phone")}</span><span class="wa">${ic("message-circle")}</span>${isLead ? "" : `<span>${ic("message-square")}</span>`}</div></div>
@@ -294,7 +297,7 @@ function vtdVisit({ id, title, desc, right, body, footer, video, overlay }) {
   const t = "vtd";
   const content = `<div class="v2-body">
     <div class="v2-vcol">${video || videoPanel({ main: vtdTile(), pip: "You &middot; Sara" })}</div>
-    <section class="v2-center">${stageBar(t, id)}<div class="v2-content">${head2(title, desc, right)}${body}</div>${footer}</section>
+    <section class="v2-center">${stageBar(t, id)}<div class="v2-content">${head2(title, desc, DISPO_AT(id) ? `<div class="df-hright">${right || ""}${dispoBtn(t, id)}</div>` : right)}${body}</div>${footer}</section>
     ${overlay || ""}
   </div>`;
   return shell({ active: "testdrives", who: "operator", crumb: crumbOf("Test Drives", `${PEOPLE.vtd.name} - BK-88190`, "Video TD"), body: content });
@@ -1262,7 +1265,9 @@ const SCREENS = {
     }
     const walk = t === "walkin", qr = CTX.mode === "qr", tk = TOKEN[t];
     // the Today list: Check in is the row action, there is no Mark arrived
-    const checkBtn = (focus) => `<button class="v2-btn ${focus ? "primary" : ""} sm" ${focus ? `data-open-flow="ci" data-part="check-in"` : ""}>${ic("log-in")}Check in</button>`;
+    const checkBtn = (focus) => `<button class="v2-btn ${focus ? "primary" : ""} sm" ${focus ? `data-open-flow="ci" data-part="check-in"` : ""}>${ic("log-in")}Check in</button>${focus && DISPO_AT("I1") ? dispoIcon(t) : ""}`;
+    // a no-show or a rebook is recorded from the row: Add disposition, as an icon next to Check in
+    const dispoIcon = (tr) => `<button type="button" class="v2-btn sm df-ib" data-dispo-open="${tr}" data-dispo-step="I1" data-part="dispo" title="Add disposition" aria-label="Add disposition">${ic("phone")}</button>`;
     const status = qr
       ? (walk ? `<span class="v2-pill violet" data-on-submitted="Checked in" data-cls-submitted="violet>green">Checking in by QR</span>`
               : `<span class="v2-pill amber" data-on-scanned="Checking in by QR" data-cls-scanned="amber>violet" data-on-submitted="Checked in" data-cls-submitted="amber>green violet>green">Expected</span>`)
@@ -1275,7 +1280,7 @@ const SCREENS = {
       ["", "Maryam Rashidi", "052 445 9981", "4:15 PM", "Hyundai Tucson", "Layla Ahmed", "&mdash;", pill("amber", "Expected"), checkBtn(false)],
     ];
     rows.unshift(walk
-      ? ["walkin", qr ? `<span data-on-you="${p.name}">New walk-in</span>` : "New walk-in", qr ? `<span data-on-verified="${p.phone}">Scanned the seat QR</span>` : "At the desk", "Now", "Chosen with the SA", qr ? `<span data-on-submitted="${PDAS[0].name}">Not assigned</span>` : "Not assigned", tokenCell, qr ? status : pill("violet", "Checking in"), qr ? "" : `<button class="v2-btn primary sm" data-open-flow="ci" data-part="check-in">${ic("log-in")}Check in</button>`]
+      ? ["walkin", qr ? `<span data-on-you="${p.name}">New walk-in</span>` : "New walk-in", qr ? `<span data-on-verified="${p.phone}">Scanned the seat QR</span>` : "At the desk", "Now", "Chosen with the SA", qr ? `<span data-on-submitted="${PDAS[0].name}">Not assigned</span>` : "Not assigned", tokenCell, qr ? status : pill("violet", "Checking in"), qr ? "" : `<button class="v2-btn primary sm" data-open-flow="ci" data-part="check-in">${ic("log-in")}Check in</button>${DISPO_AT("I1") ? dispoIcon(t) : ""}`]
       : ["booked", "Fatima Al Suwaidi", "050 123 4567", "2:30 PM", "Nissan Altima SV", "Omar Hassan", tokenCell, status, qr ? "" : checkBtn(true)]);
     const purposes = ["Buy or test drive", "Drop off a car", "Pick up a car", "Service", "Sell my car", "Something else"];
     const [fName, ...lName] = p.name.split(" ");
@@ -1343,7 +1348,7 @@ const SCREENS = {
         <div class="v2-db"><div class="sc-h"><b>Answers, synced live</b></div>
           ${answers.map(([k, label, v, hooks]) => `<div class="sc-row${v ? " got" : ""}" data-sync-row><label>${label}</label><span data-synced="${k}"${hooks ? " " + hooks : ""}>${v || "Waiting&hellip;"}</span></div>`).join("")}
           <p class="v2-small">Same questions as the staff form. Nothing to type here.</p></div>
-        <div class="v2-df"><button class="v2-btn" data-mode-set="staff">${ic("user-check")}Finish it for ${walk ? "them" : first(t)}</button></div>
+        <div class="v2-df"><button class="v2-btn" data-mode-set="staff">${ic("user-check")}Finish it for ${walk ? "them" : first(t)}</button>${DISPO_AT("I1") ? dispoBtn(t, "I1") : ""}</div>
       </aside>`;
     return page({ who: "receptionist", active: "testdrives", crumb: crumbOf("Test Drives", "Today"), title: "Test Drives", sub: "Today's bookings and walk-ins at Al Quoz",
       cls: qr ? "with-side" : "",
