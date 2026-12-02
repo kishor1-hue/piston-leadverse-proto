@@ -1,6 +1,15 @@
-// The Test Drive Disposition form, as exported from the CMS (Assembly form builder), unchanged.
-// To update the form, paste a new export over the object below: disposition.js renders whatever it holds,
+// The Test Drive Disposition form, from the CMS (Assembly form builder) export of 1 Dec 2026, with the changes of
+// 3 Dec 2026 below. To update the form, paste a new export over the object: disposition.js renders whatever it holds,
 // its fields, options and conditions included. Nothing else needs to change.
+//
+// Changes since the 1 Dec export (make the same ones in the CMS form):
+// - test_drive_status: removed the options TD Booked, TD Confirmed, Test Drive Done and Show not completed; the
+//   Checked-In option now reads "Checked-In and no TD done". Its value stays "Checked-In", the HubSpot deal
+//   property's existing option, so HubSpot needs no change.
+// - show_not_completed_reason: now a required dropdown, "Reason for no test drive", shown when the status is
+//   Checked-In (and no TD done). Six reasons; the HubSpot property is free text, so it takes them as they are.
+// - The fields shown only for Test Drive Done (from the completed date to the deposit reasons) are still here but
+//   can't show any more, since that status is gone.
 const TD_DISPOSITION_FORM = {
   "meta": {
     "generatedAt": "2026-12-01T20:17:17.000Z",
@@ -251,20 +260,8 @@ const TD_DISPOSITION_FORM = {
           },
           "options": [
             {
-              "label": "TD Booked",
-              "value": "TD Booked"
-            },
-            {
-              "label": "Checked-In",
+              "label": "Checked-In and no TD done",
               "value": "Checked-In"
-            },
-            {
-              "label": "TD Confirmed",
-              "value": "TD Confirmed"
-            },
-            {
-              "label": "Test Drive Done",
-              "value": "Test Drive Done"
             },
             {
               "label": "No Show",
@@ -273,20 +270,16 @@ const TD_DISPOSITION_FORM = {
             {
               "label": "Attempting Rebook",
               "value": "Attempting Rebook"
-            },
-            {
-              "label": "Show not completed",
-              "value": "Show not completed"
             }
           ]
         },
         {
           "id": "show_not_completed_reason",
           "field_key": "show_not_completed_reason",
-          "label": "Show Not Completed Reason",
-          "type": "textarea",
+          "label": "Reason for no test drive",
+          "type": "select",
           "uiType": "default",
-          "placeholder": "Why was the test drive not completed?",
+          "placeholder": "Select a reason",
           "helperText": "",
           "required": false,
           "dataSource": "static",
@@ -296,25 +289,50 @@ const TD_DISPOSITION_FORM = {
             "disabled": [],
             "required": [
               {
-                "id": "c-snc",
+                "id": "c-checked-no-td",
                 "fieldId": "test_drive_status",
                 "operator": "equals",
-                "value": "Show not completed"
+                "value": "Checked-In"
               }
             ],
             "visible": [
               {
-                "id": "c-snc",
+                "id": "c-checked-no-td",
                 "fieldId": "test_drive_status",
                 "operator": "equals",
-                "value": "Show not completed"
+                "value": "Checked-In"
               }
             ]
           },
           "errorMessages": {
-            "required": "Show Not Completed Reason is required."
+            "required": "Reason for no test drive is required."
           },
-          "options": []
+          "options": [
+            {
+              "label": "Car not available",
+              "value": "Car not available"
+            },
+            {
+              "label": "Car not ready to drive",
+              "value": "Car not ready to drive"
+            },
+            {
+              "label": "Price, budget or trade-in",
+              "value": "Price, budget or trade-in"
+            },
+            {
+              "label": "Finance (declined or approval pending)",
+              "value": "Finance (declined or approval pending)"
+            },
+            {
+              "label": "Didn't like the car",
+              "value": "Didn't like the car"
+            },
+            {
+              "label": "Not ready to decide today",
+              "value": "Not ready to decide today"
+            }
+          ]
         },
         {
           "id": "test_drive_completed_date",

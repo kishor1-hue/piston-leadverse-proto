@@ -128,11 +128,13 @@ From check-in to the close (the I, S, T, O and N steps), the screen has an **Add
 The form is the CMS (Assembly form builder) export, kept as it is in `td-disposition-form.js`. To change the form, paste a new export over that object; `disposition.js` renders whatever it holds:
 
 - **Show and hide.** A field shows when its `conditions.visible` list is empty or holds, joined by `meta.fieldConditionLogicOperator` (AND). Operators: `equals`, `notEquals`, `in`, `notIn`, `contains` (a value in a checkbox list), `notContains`, `isEmpty`, `isNotEmpty`, `greaterThan`, `lessThan` and their snake-case forms.
-- **Clearing.** When a field hides, its value is cleared (`runtime.clearHiddenFieldValues`), which can hide the fields under it in turn. Picking another Test Drive Status after filling the deal details clears them all.
+- **Clearing.** When a field hides, its value is cleared (`runtime.clearHiddenFieldValues`), which can hide the fields under it in turn. Picking another Test Drive Status clears the reason picked for the last one.
 - **Required.** `required: true`, or a `conditions.required` list that holds; only shown fields are checked. Save shows each field's `errorMessages.required` and scrolls to the first one; email, `validation.min` and `maxLength` are checked too.
 - **Headings.** A content heading hides while no field under it shows.
 - **Save** builds the request of `navigation.next`: the `SUBMIT_TD_DISPOSITION` body with `{{field}}` and `{{context_*}}` filled in, hidden fields empty (`runtime.submitHiddenFields: false`). The prototype shows that request and the answers; it doesn't send it. The lead pane then shows the last disposition.
 - **Show the rules**, a toggle in the modal header, writes each field's condition under it (for example, Shows when Test Drive Status is Test Drive Done and Deposit paid is Yes, required when shown) with its field key.
+
+**The statuses (3 Dec).** Checked-In and no TD done (value `Checked-In`, HubSpot's existing option), No Show and Attempting Rebook. Checked-In and no TD done asks the reason, a required dropdown saved to `show_not_completed_reason`: Car not available, Car not ready to drive, Price, budget or trade-in, Finance (declined or approval pending), Didn't like the car, Not ready to decide today. TD Booked, TD Confirmed, Test Drive Done and Show not completed are gone, so the fields that showed only for Test Drive Done stay in the JSON but no longer show. The header of `td-disposition-form.js` lists these changes against the CMS export.
 
 The Sales Associate (`ticket_owner`) is prefilled with the SA who has the visit (the operator for a video TD); at the receptionist's check-in it starts empty, since no SA is assigned yet.
 

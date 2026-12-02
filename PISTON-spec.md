@@ -4509,11 +4509,13 @@ Notes on the PISTON board, how the calling team works, the Leadverse TD Journey 
 > **Feedback:** “In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value”
 
 - **Before:** The disposition only at the end: N1 for a video TD, or Customer left in the footer menu
-- **After:** *Add disposition* on every screen from check-in to the close → the *Test Drive Disposition* form, its fields appearing from the answers → *Save disposition*
+- **After:** *Add disposition* on every screen from check-in to the close → the *Test Drive Disposition* form: Checked-In and no TD done (→ the reason), No Show or Attempting Rebook → *Save disposition*
 
 **Where.** Beside Details & contacts in the lead pane (S1 to N7), in the content header of a video TD, and on the receptionist's Today row at check-in (a no-show or a rebook). Try it at T2 or N2.
 
-**The form is the CMS export, unchanged.** Each field's visible and required conditions run live: Test Drive Done brings the date, manned, deposit and disposition; Deposit paid brings the deal details (sales promise, contract, discount, DAP, payment mode, trade-in, EW/VAS); Deposit not paid brings the reasons, and each reason its own notes. A field that hides is cleared, so the fields under it go too. Show the rules writes each condition under its field.
+**The form is the CMS export, its conditions live.** Each field's visible and required conditions run as the JSON sets them. A field that hides is cleared, so the fields under it go too. Show the rules writes each condition under its field.
+
+**The statuses, after review.** Three are left: Checked-In and no TD done, No Show and Attempting Rebook. TD Booked, TD Confirmed, Test Drive Done and Show not completed are gone. Checked-In and no TD done asks why, from a required dropdown: car not available, car not ready to drive, price, budget or trade-in, finance (declined or approval pending), didn't like the car, or not ready to decide today. It saves to the HubSpot property the free-text reason used, and the status keeps HubSpot's Checked-In value, so HubSpot needs no change.
 
 **Save** checks the required fields that are showing, then shows the answers and the request it sends to SUBMIT_TD_DISPOSITION, hidden fields empty. A new export pasted into td-disposition-form.js renders with no other change.
 
