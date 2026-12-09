@@ -583,14 +583,21 @@ function paItem(it, tok) {
 // track, so moving between the pages keeps what the SA did; mountSaTask (piston.js) changes it and redraws
 const SA = {};
 const SA_TD = [["Walkthrough", "eye-open-show-see-reveal-look-visible-outline"], ["Key handover", "key-outline"], ["TD done", "flag-2-priority-outlined"], ["Disposition", "checklist-list-outline"], ["Checkout", "wallet-3-outline"]];
-// the checkout's steps: [stepper label, icon, the step card's title]. Payment is one step (the mode, the request, the
-// receipt). Pre-approval follows it only when the payment mode is In-house finance (skipped for Cash and BYOF). The
-// discount and the sales promise come after the booking, in Order review, so the customer pays first
-const SA_CO = [["Delivery", "location-outline", "Address and delivery"], ["VAS", "shield-check-line", "Add VAS"], ["Payment", "credit-card-2-card-payment-outline", "Payment"],
-  ["Pre-approval", "bank-outline", "Pre-approval"], ["Booked", "check-badge-outline", "Booking complete"], ["Review", "checklist-list-outline", "Order review"]];
-const CO = { del: 0, vas: 1, pay: 2, pre: 3, booked: 4, review: 5 };
-// when the payment request went out, and when the deposit landed, per track
-const CO_TIMES = { booked: ["3:14 PM", "3:22 PM"], walkin: ["3:33 PM", "3:41 PM"] };
+// the checkout's steps: [key, stepper label, the step card's title]. Pre-approval shows only when the payment mode is
+// In-house finance. The pricing adjustment and the sales promise come after the booking, in Booking details
+const CO_STEPS = [["addr", "Address", "Address and delivery"], ["vas", "VAS", "Value Added Services"], ["pay", "Payment", "Payment"],
+  ["pre", "Pre-approval", "Pre-approval"], ["done", "Booking complete", "Booking complete"], ["details", "Booking details", "Booking details"]];
+const coAt = (k) => CO_STEPS.findIndex(x => x[0] === k);
+const coSteps = (co) => CO_STEPS.filter(([k]) => k !== "pre" || co.mode === "fin");
+// the payment modes: [value, label, the line under it, the note once picked]
+const CO_MODES = [["card", "Card", "Send a secure deposit payment link", () => `Deposit due: ${money(MK.token)}. The customer completes payment through the secure link.`],
+  ["bank", "Bank transfer", "Share bank details and upload a receipt", () => "Share payment instructions with the customer. Upload their receipt below when available."],
+  ["fin", "In-house finance", "Continue with CARS24 Finance", () => "The pre-approval is checked on the next step. Payment and delivery remain subject to lender confirmation."],
+  ["own", "Own finance", "Use the customer&rsquo;s preferred lender", () => "Lender details and settlement confirmation will be collected after booking."]];
+// Australia's registration period and what it costs: [registration, CTP]. The UAE registers for a year
+const CO_REGO = { 3: [173, 147], 6: [262, 281], 12: [423, 540] };
+// when the payment request went out, per track
+const CO_TIMES = { booked: "3:14 PM", walkin: "3:33 PM" };
 const SA_DISP = [["deposit", "Pay deposit", "Check out this car", "wallet-3-outline", "N2"], ["time", "Needs time", "Agree a follow-up", "clock-timer-outline", "N4"], ["another", "Another car", "Discover more", "car-outline", "T3"], ["no", "Not interested", "Close with a reason", "close-line", "N7"]];
 const SA_TIMES = { booked: ["2:41 PM", "2:48 PM", "3:09 PM"], walkin: ["3:02 PM", "3:06 PM", "3:24 PM"] };
 function saState(t) {
@@ -610,56 +617,33 @@ function orderPrice(cid) {
   const govt = Math.round(price * 0.04223) + 173 + 147 + 46 + 599;
   return { price, govt, total: price + govt, label: "Drive-away price" };
 }
-const saPay = (t) => (t === "walkin" ? "fin" : P360[t].pay);
+// one car's checkout, kept per order: the step reached (max), the address and delivery, the registration period, VAS,
+// the payment mode and what was sent, the receipt, the trade-in, the pre-approval, then the pricing adjustment and the
+// refurbishment promise. modal and toast are what sits over the screen
+// the trade-in offer saved on the lead before the visit (the car), if any. A walk-in has no record before the visit
+const coOffer = (t) => P360[t] && P360[t].tradeIn === "yes" ? P360[t].trade.split(",")[0] : "";
 function coState(t, o) {
   const st = saState(t);
-  if (!st.co[o.id]) st.co[o.id] = { step: 0, delivery: "hub", vas: [], coupon: null, disc: "", reason: "Price match", promise: [], other: "", pay: saPay(t), pre: t === "walkin" ? "link" : "done", preSent: false, preRun: false,
-    method: "bank", via: ["sms", "email"], sent: false, receipt: false, stripe: "idle", confirmed: false, summarySent: false, reviewed: false, bk: false };
+  if (!st.co[o.id]) {
+    const addr = SA_DAY[t].address[1], au = CTX.market === "au";
+    const m = au ? addr.match(/\b([A-Z]{2,3})\s+(\d{4})$/) : null, parts = addr.split(",").map(x => x.trim());
+    st.co[o.id] = { step: "addr", max: "addr", state: au ? (m ? m[1] : "VIC") : parts[parts.length - 1], postcode: au ? (m ? m[2] : "") : parts[parts.length - 2] || "",
+      delivery: "hub", street: addr, rego: au ? 3 : 12, vas: [0, 1], vasOk: false, mode: "", sms: false, email: false, receipt: false,
+      trade: false, tradeValue: coOffer(t) ? String(CO_TRADE.value) : "", pre: t === "walkin" ? "link" : "done", preSent: false, preRun: false,
+      disc: 0, reason: "", refurb: "No", cat: "Comments", promise: "", reviewed: false, err: "", modal: "", toast: "" };
+  }
   return st.co[o.id];
 }
-// the order's money at the checkout: price, delivery, VAS, discount, the BYOF handling fee, the total, the deposit
-// asked for (the BYOF deposit, else the market's) and what is paid
+// the order's money at the checkout. Australia: the car price, then the government charges (the registration and CTP
+// follow the period picked); the UAE has the car price. Then delivery, VAS and the agreed discount make the order total.
+// A trade-in's credit lowers the remaining balance; a payment counts only once FinOps verifies it
 function coTotals(t, o, co) {
-  const pr = orderPrice(o.car), coupon = SA_DAY[t].coupons.find(x => x.code === co.coupon);
+  const price = PCARS[o.car].price, au = CTX.market === "au", [rego, ctp] = CO_REGO[co.rego] || CO_REGO[12];
+  const govtRows = au ? [["Motor vehicle duty", Math.round(price * 0.04223)], [`Registration (${co.rego} months)`, rego], ["CTP insurance", ctp], ["Transfer fee", 46], ["Handling fee", 599]] : [];
+  const govt = govtRows.reduce((a, [, v]) => a + v, 0);
   const vas = co.vas.reduce((a, i) => a + SA_VAS[i][1], 0), del = co.delivery === "home" ? SA_RULES.delivery : 0;
-  const disc = (coupon ? +coupon.value.replace(/\D/g, "") : 0) + (+String(co.disc).replace(/\D/g, "") || 0);
-  const fee = byofOn(co) ? BYOF.fee : 0, total = pr.total + vas + del + fee - disc;
-  const dep = byofOn(co) ? Math.min(byofAmt(co), total) || BYOF.min : MK.token;
-  return { pr, vas, del, disc, fee, total, dep, paid: co.receipt || co.stripe === "paid" ? dep : 0 };
-}
-// BYOF (bring your own finance) at the Payment step, Australia: state in co.byof, changed by mountSaTask (piston.js)
-const byofOn = (co) => co.pay === "own" && !!BYOF.lenders;
-function byofOf(co) {
-  if (!co.byof) co.byof = { deposit: String(BYOF.min), how: "", broker: "", lender: "", other: "", rate: "", weekly: "", callback: false };
-  return co.byof;
-}
-const byofAmt = (co) => +String(byofOf(co).deposit).replace(/\D/g, "") || 0;
-function byofErr(co, max) {
-  const v = byofAmt(co);
-  return !v ? "Enter the deposit" : v < BYOF.min ? `At least ${money(BYOF.min)}` : v > max ? `At most ${money(max)}, the order total` : "";
-}
-function byofOk(co, max) {
-  const b = byofOf(co);
-  return !byofErr(co, max) && !!b.how && !!b.lender && (b.how !== "broker" || !!b.broker.trim()) && (b.lender !== "Other" || !!b.other.trim());
-}
-// the BYOF questions under the payment mode tiles: the deposit on the brand tint, then the loan
-function byofForm(co, max) {
-  const b = byofOf(co), v = byofAmt(co), err = byofErr(co, max);
-  const lender = b.lender === "Other" ? (b.other.trim() || "their") : b.lender;
-  return `<div class="byof" data-part="byof">
-    <div class="byof-dep"><h5>Bring your own finance</h5><p>Pre-approved by their own lender; CARS24 works with the lender from here.</p>
-      <div class="amt"><span>How much deposit can they pay</span>${TU.textInput({ label: "Deposit", id: "byof-dep", value: v ? money(v) : "", placeholder: money(BYOF.min), error: err, attrs: `data-byof-in="deposit" inputmode="numeric" aria-label="Deposit"` })}</div>
-      ${TU.rangeSlider({ id: "byof-range", min: BYOF.min, max, step: BYOF.step, value: Math.max(BYOF.min, Math.min(max, v || BYOF.min)), minLabel: money(BYOF.min), maxLabel: money(max), attrs: `data-byof-range aria-label="Deposit"` })}
-      <span class="ref">100% refundable if they change their mind</span></div>
-    ${TU.radios({ label: "How are they organising the loan?", items: BYOF.how, value: b.how, required: true, attrs: `data-byof="how"` })}
-    ${b.how === "broker" ? TU.textInput({ label: "Broker name", id: "byof-broker", value: b.broker, placeholder: "Text", required: true, attrs: `data-byof-in="broker"` }) : ""}
-    ${TU.dropdown({ id: "byof-lender", label: "Who is the lender", options: BYOF.lenders, value: b.lender, placeholder: "Select the lender", required: true, attrs: "data-byof-lender" })}
-    ${b.lender === "Other" ? TU.textInput({ label: "Lender name", id: "byof-other", value: b.other, placeholder: "Text", required: true, attrs: `data-byof-in="other"` }) : ""}
-    ${b.how === "broker" ? `<div class="tu-row2">${TU.textInput({ label: "What's their interest rate?", id: "byof-rate", value: b.rate, placeholder: "9%", attrs: `data-byof-in="rate" inputmode="decimal"` })}${TU.textInput({ label: "What's their weekly repayment?", id: "byof-weekly", value: b.weekly, placeholder: `${money(10)}/week`, attrs: `data-byof-in="weekly" inputmode="numeric"` })}</div>` : ""}
-    ${b.how && b.how !== "broker" && b.lender ? TU.info(`Paying the loan off early? Check whether the ${lender} loan has early repayment fees. CARS24 Finance lenders have flexible terms with no early exit charges.`, { state: "brand",
-      cta: b.callback ? TU.badge("Callback requested: CARS24 Finance calls them", { variant: "success", icon: "check-outline" }) : TU.link("Request a callback", { attrs: `data-byof="callback"` }), attrs: `data-part="byof-nudge"` }) : ""}
-    ${TU.info(`A ${money(BYOF.fee)} handling fee applies with an outside lender, for the extra processing and coordination. It is on the order summary.`, { attrs: `data-part="byof-fee"` })}
-  </div>`;
+  const disc = +co.disc || 0, total = price + govt + del + vas - disc, credit = co.trade ? +String(co.tradeValue).replace(/\D/g, "") || 0 : 0;
+  return { price, govtRows, govt, vas, del, disc, total, credit, balance: Math.max(0, total - credit), dep: MK.token };
 }
 const saStatus = (o) => o.booked ? ["Booking confirmed", "success"] : o.step === 4 ? ["In checkout", "information"] : o.step === 3 ? ["TD done", "success"] : o.step === 2 ? ["On test drive", "warning"] : o.step === 1 ? ["Key handover", "information"] : ["Car ready", "neutral"];
 
@@ -688,160 +672,185 @@ function saOrder(t, o, first) {
   return TU.sectionCard({ title: `${o.id} &middot; ${carShort(o.car)}`, subtitle: `${c.title} &middot; ${o.slot} &middot; ${c.bay}`, badge: { label, variant }, attrs: `data-sa-order="${o.id}"`, items: [TU.stepper(steps, first ? `data-part="td-steps"` : ""), panel] });
 }
 
-// the checkout of one order: the stepper, the step's card, and beside it the payment summary
+// the checkout of one order: the numbered stepper (a step reached opens again), then the step's cards. The footer
+// (coFoot) carries the total and the price breakdown on every step; the breakdown and the edits open in a Modal
 function saCheckout(t, o) {
-  const co = coState(t, o), tot = coTotals(t, o, co), paid = tot.paid > 0, [, paidAt] = CO_TIMES[t] || CO_TIMES.booked;
-  const fin = co.pay === "fin", byofBlock = co.step === CO.pay && byofOn(co) && !byofOk(co, tot.total);
-  const steps = SA_CO.map(([label, icon], i) => {
-    if (i === CO.pre && !fin) return { label, icon, status: "default", skip: true, description: "Not needed" };
-    const done = i < co.step || (i === CO.booked && co.confirmed) || (i === CO.review && co.reviewed);
-    return { label, icon, status: done ? "completed" : i === co.step ? "active" : "default", description: i === CO.booked && co.confirmed ? `Paid ${paidAt}` : i === CO.review && co.reviewed ? "Saved" : "" };
+  const co = coState(t, o), tot = coTotals(t, o, co), max = coAt(co.max);
+  const steps = coSteps(co).map(([k, label], i) => {
+    const on = k === co.step, done = !on && (coAt(k) < max || (k === "details" && co.reviewed));
+    return { label, number: i + 1, status: on ? "active" : done ? "completed" : "default", attrs: !on && coAt(k) <= max ? `data-co-goto="${k}" role="button" tabindex="0"` : "" };
   });
-  const d = SA_DAY[t], vasOn = (i) => co.vas.includes(i);
-  const body = [
-    () => `${TU.addressCard({ title: d.address[0], lines: d.address[1], tag: "On the lead", action: TU.link("Change") })}
-      ${TU.choiceTiles("co-delivery", [{ value: "hub", label: "Pick up at the hub", sub: `${MK.hub} &middot; ${money(0)}`, icon: "home-round-door-outline" }, { value: "home", label: "Home delivery", sub: money(SA_RULES.delivery), icon: "package-block-delivery-outline" }], co.delivery, 2)}`,
-    () => `<div class="tu-list">${SA_VAS.map(([n, v], i) => TU.checkbox(n, { checked: vasOn(i), value: money(v), attrs: `data-co-vas="${i}"` })).join("")}</div>`,
-    () => coPayment(t, o, co, tot),
-    () => coPreApproval(t, o, co, tot),
-    () => coThanks(t, o, co, tot),
-    () => coReview(t, o, co, tot),
-  ][co.step]();
-  const back = TU.button("Back", { variant: "tertiary", size: "medium", icon: "arrow-left-outline", attrs: `data-co-act="back"` });
-  const confirm = TU.button("Confirm the booking", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"${!paid || byofBlock ? " disabled" : ""}` });
-  const nav = co.step < CO.pay ? `<div class="tu-btns co-nav">${co.step ? back : ""}<span class="sp"></span>${TU.button("Continue", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"` })}</div>`
-    : co.step === CO.pay ? `<div class="tu-btns co-nav">${back}<span class="sp"></span>${paid ? "" : `<span class="co-why">Once the deposit is paid</span>`}${fin ? TU.button("Next: pre-approval", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"${paid ? "" : " disabled"}` }) : confirm}</div>`
-    : co.step === CO.pre ? `<div class="tu-btns co-nav">${back}<span class="sp"></span>${confirm}</div>`
-    : co.step === CO.booked ? `<div class="tu-btns co-nav">${co.summarySent ? TU.badge("Summary sent by SMS and Email", { variant: "success", icon: "check-outline" }) : TU.button("Send this summary", { variant: "secondary", size: "medium", icon: "send-line", attrs: `data-co-act="summary-send"` })}<span class="sp"></span>${TU.button("Next: order review", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"` })}</div>`
-    : co.reviewed ? `${TU.info(`Review saved on the order: the RM and the delivery team see the discount and the promises.${(+String(co.disc).replace(/\D/g, "") || 0) > SA_RULES.discountLimit ? " The discount waits for the hub manager's approval." : ""}`, { state: "positive", icon: "check-outline" })}<div class="tu-btns co-nav"><span class="sp"></span>${TU.button("Check out another car", { variant: "secondary", size: "medium", attrs: `data-go="O1"` })}${TU.button("Hand off to delivery", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-go="N3"` })}</div>`
-    : `<div class="tu-btns co-nav">${back}<span class="sp"></span>${TU.button("Save the review", { variant: "primary", size: "medium", icon: "check-outline", attrs: `data-co-act="review"` })}</div>`;
-  const badge = co.step === CO.booked ? { label: "Customer view", variant: "success" } : co.step === CO.review ? { label: "SA view", variant: "neutral" } : { label: `Step ${co.step + 1} of ${fin ? SA_CO.length : SA_CO.length - 1}`, variant: "information" };
-  return `<div class="tu-stack"><div class="tu-sec framed sa-steps" data-part="checkout">${TU.stepper(steps, `data-co-steps`)}</div>
-    <div class="sa-co${co.step === CO.booked ? " full" : ""}">${TU.sectionCard({ title: SA_CO[co.step][2], attrs: `data-part="co-step" data-co-step="${co.step}"`, badge, items: [body, nav] })}${co.step === CO.booked ? "" : saSummary(t, o, co)}</div></div>`;
+  const body = { addr: coAddress, vas: coVas, pay: coPayment, pre: coPreApproval, done: coThanks, details: coDetails }[co.step](t, o, co, tot);
+  return `<div class="tu-stack co"><div class="tu-sec framed sa-steps" data-part="checkout">${TU.stepper(steps, "data-co-steps")}</div>${body}</div>`;
 }
-// a small heading inside a step card: a marker (a number or an icon), the title and the line under it, a badge
-const coHead = (mark, title, sub, badge = "") => `<div class="co-h"><span class="n">${mark}</span><div class="tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div>${badge}</div>`;
+// the step's card: its title and "Step n of N" (5, or 6 with In-house finance's pre-approval)
+function coCard(co, items, part = "co-step") {
+  const list = coSteps(co), i = list.findIndex(([k]) => k === co.step);
+  return TU.sectionCard({ title: list[i][2], badge: { label: `Step ${i + 1} of ${list.length}`, variant: "information" }, attrs: `data-part="${part}" data-co-step="${co.step}"`, items });
+}
+// a section heading inside a card (an action on its right), the muted line under a heading, a question, a group
+const coSh = (title, right = "") => `<div class="co-sh"><b>${title}</b>${right}</div>`;
+const coIntro = (text) => `<p class="co-intro">${text}</p>`;
+const coQ = (text, req) => `<div class="co-q">${text}${req ? `<span class="rq">*</span>` : ""}</div>`;
+const coGrp = (...html) => `<div class="co-grp">${html.join("")}</div>`;
 
-// Payment: one card, two sections. 1 · the payment mode (how they pay for the car, how the deposit is paid) and the
-// payment request sent by SMS and Email; 2 · the receipt for a bank transfer, or Stripe's status for the link. In-house
-// finance takes its pre-approval on the next step
+// 1 · Address and delivery: where the car goes, pickup or home delivery with their dates and charges, and the
+// registration (Australia edits the period, which changes the government charges)
+function coAddress(t, o, co) {
+  const au = CTX.market === "au", home = co.delivery === "home";
+  const opt = (v, title, rows) => TU.richRadio({ name: "co-delivery", value: v, title, rows, checked: co.delivery === v });
+  return coCard(co, [
+    coGrp(coSh("Location and availability"), coIntro(`Enter the ${au ? "state and postcode" : "emirate and area"} to compare pickup and home delivery, including dates and charges.`)),
+    TU.dropdown({ id: "co-state", label: au ? "State" : "Emirate", options: CO_STATES, value: co.state, required: true, attrs: `data-co-in="state"` }),
+    TU.textInput({ label: au ? "Postcode" : "Area", id: "co-postcode", value: co.postcode, required: true, placeholder: au ? "e.g. 2000" : "e.g. Al Barsha", hint: "Used to check available pickup hubs, delivery dates and charges.",
+      error: co.err === "postcode" ? (au ? "Enter a valid 4-digit postcode." : "Enter the area.") : "", attrs: `data-co-in="postcode"${au ? ` maxlength="4" inputmode="numeric"` : ""}` }),
+    coGrp(coQ("How would you like to receive the car?", true), `<div class="tu-row2" data-part="receive">${opt("hub", `Pickup from the ${MK.hub}`, [["Location", MK.hubFull], ["Available", CO_AVAIL.hub], ["Delivery charge", "Free"]])}${opt("home", "Home delivery", [["Location", "Your delivery address"], ["Available", CO_AVAIL.home], ["Delivery charge", money(SA_RULES.delivery)]])}</div>`),
+    home ? TU.textInput({ label: "Delivery address", id: "co-street", value: co.street, required: true, placeholder: au ? "Street address, suburb" : "Building, street, area", error: co.err === "street" ? "Enter the delivery address." : "", attrs: `data-co-in="street"` }) : "",
+    TU.divider(),
+    coGrp(coSh("Registration Details", au ? TU.link("Edit", { icon: "edit-outline", attrs: `data-co-modal="rego"` }) : ""),
+      TU.fetchedInfo({ items: [["Registration Opted", "Yes"], ["Opted Registration Months", `${co.rego} Months`], ["Number Plates Type", "Standard"], [au ? "Delivery state" : "Delivery emirate", co.state]], attrs: `data-part="rego"` }))]);
+}
+
+// 2 · VAS: the manufacturer warranty, the add-ons picked (from the add-ons store, in a Modal), and the SA confirms them
+// with the customer before going on
+function coVas(t, o, co) {
+  const rows = co.vas.map(i => ({ n: SA_VAS[i][0], v: money(SA_VAS[i][1]), st: { label: "Selected", variant: "success" }, x: TU.link("Remove", { attrs: `data-co-vas="${i}"` }) }));
+  return coCard(co, [
+    coGrp(coSh("OEM manufacturer warranty"), TU.fetchedInfo({ items: [["Manufacturer warranty", "Expired"], ["Manufacturer warranty end date", "End date unavailable"]] }),
+      `<small class="co-note">Estimation based on compliance date and manufacturer guidelines. Please contact the manufacturer to confirm warranty details.</small>`),
+    TU.divider(),
+    coGrp(coSh("Value Added Services", TU.link("Add VAS", { icon: "plus-large-outline", attrs: `data-co-modal="vas"` })),
+      rows.length ? TU.dataTable({ columns: [{ key: "n", label: "VAS item" }, { key: "v", label: "Total amount" }, { key: "st", label: "Status", isBadge: true }, { key: "x", label: "", align: "right" }], rows, attrs: `data-part="vas"` })
+        : TU.noData({ title: "No services selected", sub: "Add VAS from the CARS24 add-ons store" })),
+    TU.divider(),
+    TU.checkbox(`VAS confirmed with customer<span class="rq">*</span>`, { checked: co.vasOk, attrs: `data-co-act="vas-ok" data-part="vas-ok"` })]);
+}
+
+// 3 · Payment, one screen: the payment mode and the request by SMS and Email, then (bank transfer) the receipt for
+// FinOps to verify, and the trade-in, whose credit lowers the remaining balance. In-house finance goes on to Pre-approval
 function coPayment(t, o, co, tot) {
-  const stripe = co.method === "stripe", [sentAt, paidAt] = CO_TIMES[t] || CO_TIMES.booked;
-  const VIA = [["sms", "SMS", "bubble-text-message-chat-outline"], ["email", "Email", "email-envelope-outline"]];
-  const by = VIA.filter(([k]) => co.via.includes(k)).map(([, l]) => l).join(" and ");
-  const send = `<div class="co-send" data-part="pay-send"><div class="tx"><b>Send to ${first(t)}</b><small>${stripe ? `A Stripe payment link for ${money(tot.dep)}` : `The bank details, the reference ${o.id} and ${money(tot.dep)}`}</small></div>
-    <div class="tu-chips">${VIA.map(([k, l, i]) => TU.chip(l, { leadingIcon: i, active: co.via.includes(k), green: true, trailing: tui("check-outline", "xs"), attrs: `data-co-via="${k}"` })).join("")}</div>
-    ${co.sent ? `${TU.badge(`Sent by ${by} &middot; ${sentAt}`, { variant: "success", icon: "check-outline" })}${TU.link("Send again", { attrs: `data-co-act="send"` })}`
-      : TU.button(stripe ? "Send the link" : "Send the details", { variant: "primary", size: "small", icon: "send-line", attrs: `data-co-act="send"${co.via.length ? "" : " disabled"}` })}</div>`;
-  const s1 = `<div class="co-blk" data-part="pay-mode">${coHead("1", "Payment mode", `How ${first(t)} pays for the car, and the deposit today`)}
-    <div class="co-lbl">Paying for the car</div>
-    ${TU.choiceTiles("co-pay", PAY_MODES.map(([value, label]) => ({ value, label, sub: value === "fin" ? "CARS24 Finance; pre-approval next" : value === "own" ? "Their own lender" : "No loan", icon: value === "cash" ? "money-hand-coins-pay-outline" : value === "fin" ? "bank-outline" : "coin-dollar-currency-money-outline" })), co.pay, 3)}
-    ${byofOn(co) ? byofForm(co, tot.total) : ""}
-    <div class="co-lbl">Deposit ${money(tot.dep)}${byofOn(co) ? " &middot; BYOF" : ""}, paid by</div>
-    <div class="tu-ptiles">${TU.paymentTile({ name: "Bank transfer", sub: "They transfer it; you upload the receipt", icon: "bank-outline", value: "bank", group: "co-method", selected: !stripe })}${TU.paymentTile({ name: "Payment link", sub: "Stripe, by card; it confirms itself", icon: "link", value: "stripe", group: "co-method", selected: stripe })}</div>
-    ${send}</div>`;
-  const paidBadge = (on) => TU.badge(on ? "Paid" : "Not paid", { variant: on ? "success" : "warning", icon: on ? "check-outline" : "" });
-  const s2 = stripe
-    ? `<div class="co-blk" data-part="pay-receipt">${coHead("2", "Payment status", "Stripe confirms the payment: no receipt to upload", paidBadge(co.stripe === "paid"))}
-      ${co.stripe === "paid" ? TU.info(`Paid by Stripe at ${paidAt} &middot; ${DEP_TXN}. The receipt is saved to Documents.`, { state: "positive", icon: "check-outline" })
-        : co.stripe === "sent" ? `<div class="tu-btns">${TU.badge("Waiting for Stripe", { variant: "warning", icon: "clock-timer-outline" })}<span class="sp"></span>${TU.link("Simulate the Stripe webhook", { attrs: `data-co-act="stripe-paid"` })}</div>`
-        : TU.info("Send the link first. This turns to Paid when Stripe confirms the payment.")}</div>`
-    : `<div class="co-blk" data-part="pay-receipt">${coHead("2", "Payment receipt", "For a bank transfer: check it against these, then upload it", paidBadge(co.receipt))}
-      ${TU.paymentDetails([...MK.bank.map(([label, value]) => ({ label, value })), { label: "Reference", value: o.id }, { label: "Amount", value: money(tot.dep) }], { showShadow: false })}
-      ${TU.fileUploadCard({ title: "Payment receipt", description: co.receipt ? `receipt.png &middot; 240 KB &middot; uploaded ${paidAt}` : "JPG, PNG or PDF", uploaded: co.receipt, badge: co.receipt ? TU.badge("Saved to Documents", { variant: "success", size: "s", icon: "check-outline" }) : "", cta: co.receipt ? "" : TU.link("Use a sample", { attrs: `data-co-act="receipt"` }), previewLabel: "PNG" })}</div>`;
-  return s1 + s2;
+  const sentAt = CO_TIMES[t] || CO_TIMES.booked, mode = CO_MODES.find(x => x[0] === co.mode), sent = [co.sms && "SMS", co.email && "Email"].filter(Boolean);
+  const pay = coCard(co, [
+    coGrp(coQ("Payment mode", true), `<div class="tu-row2" data-part="pay-mode">${CO_MODES.map(([v, l, s]) => TU.richRadio({ name: "co-mode", value: v, title: l, description: s, checked: co.mode === v })).join("")}</div>`),
+    coGrp(`<div class="tu-btns co-send" data-part="pay-send">${TU.button(co.sms ? "Resend SMS" : "Send SMS", { variant: "secondary", size: "medium", icon: "bubble-text-message-chat-outline", attrs: `data-co-act="sms"${co.mode ? "" : " disabled"}` })}${TU.button(co.email ? "Resend email" : "Send email", { variant: "secondary", size: "medium", icon: "email-envelope-outline", attrs: `data-co-act="email"${co.mode ? "" : " disabled"}` })}<span class="co-note">To ${first(t)}&rsquo;s saved contact details</span></div>`,
+      sent.length ? `<small class="co-note ok">${tui("check-outline", "xs")}${sent.join(" and ")} sent at ${sentAt}</small>` : ""),
+    mode ? TU.info(mode[3](), { state: co.mode === "fin" ? "brand" : "general", attrs: `data-part="pay-note"` }) : ""]);
+  const receipt = co.mode === "bank" ? TU.sectionCard({ title: "Bank transfer receipt", attrs: `data-part="pay-receipt"`, items: [
+    coIntro("Upload the customer&rsquo;s receipt when available. FinOps will verify the payment."),
+    TU.fileUploadCard({ title: "Payment receipt", description: co.receipt ? "receipt.pdf &middot; 240 KB" : "PDF, JPEG, PNG or WebP &middot; Maximum 10 MB", uploaded: co.receipt, previewLabel: "PDF",
+      badge: co.receipt ? TU.badge("Pending FinOps verification", { variant: "warning", size: "s" }) : "", cta: co.receipt ? TU.link("Remove", { attrs: `data-co-act="receipt-x"` }) : TU.link("Use a sample", { attrs: `data-co-act="receipt"` }) })] }) : "";
+  const saved = coOffer(t);
+  const trade = TU.sectionCard({ title: "Trade-in", attrs: `data-part="trade"`, items: [
+    TU.checkbox("Customer opting for trade-in", { checked: co.trade, attrs: `data-co-act="trade"` }),
+    co.trade ? coGrp(saved ? TU.info(`Saved trade-in offer available &middot; ${saved}. Review or edit the value to apply it to this booking.`, { state: "brand" })
+        : TU.info("No saved trade-in offer on the lead. Enter the value agreed with the customer."),
+      TU.textInput({ label: `Trade-in value (${CO_TRADE.unit})`, id: "co-trade", value: co.tradeValue, required: true, placeholder: "0", hint: saved ? "Prefilled from the saved offer. You can enter or edit the value here." : "Enter the value from the trade-in offer.", error: co.err === "trade" ? "Enter the trade-in value." : "", attrs: `data-co-in="tradeValue" inputmode="numeric"` }),
+      TU.paymentDetails([{ label: "Trade-in credit", value: `<span data-co-credit>${money(tot.credit)}</span>`, highlight: true }], { showShadow: false }),
+      `<small class="co-note">Subject to inspection and offer acceptance. Applied credit reduces the remaining balance.</small>`)
+      : coIntro("No trade-in credit applied to this booking.")] });
+  return pay + receipt + trade;
 }
 
-// Pre-approval: its own step after Payment, only for In-house finance. A booked customer's is on file (the finance
-// service, prefilled), checked against the balance; a walk-in gets the link by SMS and Email, or fills it now
+// Pre-approval: only for In-house finance, after Payment. A booked customer's is on file (the finance service,
+// prefilled), checked against the remaining balance; a walk-in gets the link by SMS and Email, or fills it now
 function coPreApproval(t, o, co, tot) {
-  const p = PEOPLE[t], bal = tot.total - (tot.paid || tot.dep);
+  const p = PEOPLE[t], bal = tot.balance;
   if (t !== "walkin") {
     const f = finOf(t), cap = +f.amount.replace(/\D/g, "") || 0;
-    return `${TU.fetchedInfo({ title: "Pre-approval on file", description: `${f.lender} &middot; prefilled, ${f.when}`, right: TU.badge(f.status, { variant: "success" }), attrs: `data-part="pre"`,
-        items: [["Up to", f.amount], ["Repayment", f.repay], ["Term", f.term], ["Valid until", f.until], [MK.credit, VISIT[t].aecb]], cols: 3 })}
-      ${cap >= bal ? TU.info(`Covers the balance of ${money(bal)} after the deposit.`, { state: "positive", icon: "check-outline" }) : TU.info(`Short of the balance by ${money(bal - cap)}: the customer pays the difference, or run it again for more.`, { state: "warning", icon: "caution-outline" })}
-      <div class="tu-btns">${TU.link("Run it again", { attrs: `data-go="P7f" data-from="N2"` })}</div>`;
+    return coCard(co, [TU.fetchedInfo({ title: "Pre-approval on file", description: `${f.lender} &middot; prefilled, ${f.when}`, right: TU.badge(f.status, { variant: "success" }), attrs: `data-part="pre"`,
+        items: [["Up to", f.amount], ["Repayment", f.repay], ["Term", f.term], ["Valid until", f.until], [MK.credit, VISIT[t].aecb]], cols: 3 }),
+      cap >= bal ? TU.info(`Covers the remaining balance of ${money(bal)}.`, { state: "positive", icon: "check-outline" }) : TU.info(`Short of the remaining balance by ${money(bal - cap)}: the customer pays the difference, or run it again for more.`, { state: "warning", icon: "caution-outline" }),
+      `<div class="tu-btns">${TU.link("Run it again", { attrs: `data-go="P7f" data-from="N2"` })}</div>`]);
   }
-  return `${TU.info(`No pre-approval on file. Send the link, or fill it in now with ${first(t)}; the result lands on the lead.`, { state: "brand", attrs: `data-part="pre"` })}
-    ${TU.segmentTabs("pre", [["link", "Send the link"], ["now", "Fill it now"]], co.pre)}
-    ${TU.tabPanel("pre", "link", co.pre, `<div class="sa-pane"><div class="tu-chips">${[["bubble-text-message-chat-outline", "SMS"], ["email-envelope-outline", "Email"]].map(([i, l]) => TU.chip(l, { leadingIcon: i, active: true, green: true, trailing: tui("check-outline", "xs"), attrs: `data-pick="multi"` })).join("")}</div>
-      <div class="tu-btns">${co.preSent ? TU.badge("Link sent: the customer fills it", { variant: "success", icon: "check-outline" }) : TU.button("Send the pre-approval link", { variant: "primary", size: "medium", icon: "send-line", attrs: `data-co-act="pre-send"` })}</div></div>`)}
-    ${TU.tabPanel("pre", "now", co.pre, `<div class="sa-pane"><div class="tu-row2">${TU.textInput({ label: "Full name", value: p.name, id: "pa-n" })}${TU.textInput({ label: "Mobile", value: p.phone, id: "pa-m" })}${TU.textInput({ label: "Email", value: p.email, id: "pa-e" })}${TU.textInput({ label: "Licence no.", value: p.dl, id: "pa-dl" })}${TU.textInput({ label: "Amount to finance", value: money(bal), id: "pa-a" })}${TU.textInput({ label: "Monthly income", placeholder: "Ask the customer", id: "pa-i" })}</div>
-      <div class="tu-btns">${co.preRun ? TU.badge("Pre-approval run: the result is on the lead", { variant: "success", icon: "check-outline" }) : TU.button("Run pre-approval", { variant: "primary", size: "medium", attrs: `data-co-act="pre-run"` })}</div></div>`)}`;
+  return coCard(co, [TU.info(`No pre-approval on file. Send the link, or fill it in now with ${first(t)}; the result lands on the lead.`, { state: "brand", attrs: `data-part="pre"` }),
+    TU.segmentTabs("pre", [["link", "Send the link"], ["now", "Fill it now"]], co.pre),
+    TU.tabPanel("pre", "link", co.pre, `<div class="sa-pane"><div class="tu-chips">${[["bubble-text-message-chat-outline", "SMS"], ["email-envelope-outline", "Email"]].map(([i, l]) => TU.chip(l, { leadingIcon: i, active: true, green: true, trailing: tui("check-outline", "xs"), attrs: `data-pick="multi"` })).join("")}</div>
+      <div class="tu-btns">${co.preSent ? TU.badge("Link sent: the customer fills it", { variant: "success", icon: "check-outline" }) : TU.button("Send the pre-approval link", { variant: "primary", size: "medium", icon: "send-line", attrs: `data-co-act="pre-send"` })}</div></div>`),
+    TU.tabPanel("pre", "now", co.pre, `<div class="sa-pane"><div class="tu-row2">${TU.textInput({ label: "Full name", value: p.name, id: "pa-n" })}${TU.textInput({ label: "Mobile", value: p.phone, id: "pa-m" })}${TU.textInput({ label: "Email", value: p.email, id: "pa-e" })}${TU.textInput({ label: "Licence no.", value: p.dl, id: "pa-dl" })}${TU.textInput({ label: "Amount to finance", value: money(bal), id: "pa-a" })}${TU.textInput({ label: "Monthly income", placeholder: "Ask the customer", id: "pa-i" })}</div>
+      <div class="tu-btns">${co.preRun ? TU.badge("Pre-approval run: the result is on the lead", { variant: "success", icon: "check-outline" }) : TU.button("Run pre-approval", { variant: "primary", size: "medium", attrs: `data-co-act="pre-run"` })}</div></div>`)]);
 }
 
-// Booked: the thank-you the SA turns the tablet to show, across the whole width. The car, the payment with the same
-// Payment breakup accordion as the summary (closed until asked), and what happens next
+// 4 · Booking complete: the thank-you the SA turns the tablet to show. The car, the payment (the price breakdown on
+// request), and what happens next
 function coThanks(t, o, co, tot) {
-  const c = PCARS[o.car], stripe = co.method === "stripe", [, paidAt] = CO_TIMES[t] || CO_TIMES.booked, bal = tot.total - tot.paid;
-  const b = byofOn(co) ? byofOf(co) : null, lender = b ? (b.lender === "Other" ? b.other : b.lender) : "";
-  const home = co.delivery === "home";
+  const c = PCARS[o.car], home = co.delivery === "home", mode = CO_MODES.find(x => x[0] === co.mode);
+  const status = co.mode === "card" ? "Awaiting secure payment" : co.mode === "bank" && co.receipt ? "Receipt received &middot; awaiting verification" : "Payment pending";
+  const fin = co.mode === "fin" || co.mode === "own";
   const next = [
-    { label: "Contract and documents", sub: "We email the contract and the tax invoice today; you sign them on your phone" },
-    { label: "The balance", sub: co.pay === "cash" ? `You pay ${money(bal)} by bank transfer before the handover` : co.pay === "fin" ? `CARS24 Finance completes your loan and pays the balance of ${money(bal)}` : `${lender || "Your lender"} pays the balance of ${money(bal)} to CARS24` },
-    { label: home ? "Home delivery" : "Pick-up", sub: `Your relationship manager calls within 24 hours to book ${home ? "the delivery to your home" : `the pick-up at the ${MK.hub}`}` },
-    { label: "Handover", sub: "Bring your licence: we walk you through the car and hand you the keys" }];
-  return `<div class="co-thanks" data-part="thanks">${TU.successHeader({ title: `Thank you, ${first(t)}`, sub: `Your booking is complete. The ${carShort(o.car)} is reserved for you.` })}
-    <div class="co-2">
-      <div class="co-blk">${coHead(tui("car-outline", "sm"), "Your car", "")}
-        ${TU.carContext({ title: c.title, subtitle: `${o.id} &middot; ${c.km}`, color: c.color, right: TU.badge("Reserved", { variant: "success" }) })}
-        ${TU.paymentDetails([{ label: "Order", value: o.id }, { label: home ? "Delivery" : "Pick-up", value: home ? "To your home" : MK.hub }, { label: "Add-ons", value: co.vas.length ? `${co.vas.length} VAS` : "None" }], { showShadow: false })}</div>
-      <div class="co-blk" data-part="thanks-pay">${coHead(tui("wallet-3-outline", "sm"), "Your payment", "")}
-        ${TU.paymentDetails([{ label: "Deposit paid", value: money(tot.paid), highlight: true }, { label: "Paid by", value: stripe ? "Card, by Stripe" : "Bank transfer" }, { label: stripe ? "Transaction" : "Reference", value: stripe ? DEP_TXN : o.id }, { label: "Paid", value: `Today, ${paidAt}` }, "sep", { label: "Balance", value: money(bal) }], { showShadow: false })}
-        ${coBkAcc(t, o, co)}</div>
-    </div>
-    <div class="co-blk" data-part="next-steps">${coHead(tui("calendar-check-outline", "sm"), "What happens next", "")}${TU.vstepper(next, 0)}</div></div>`;
+    { label: fin ? "Complete your finance requirements" : "Complete the balance payment", sub: co.mode === "bank" && co.receipt ? "FinOps will verify your transfer receipt and confirm the balance." : "Your relationship manager will guide you through the remaining payment steps." },
+    { label: "We prepare your car", sub: "Final checks, registration and paperwork are completed before handover." },
+    { label: `Confirm your ${home ? "delivery" : "pickup"}`, sub: "We&rsquo;ll contact you to arrange the final date and time." }];
+  return coCard(co, [
+    `<div class="co-ty">${TU.successHeader({ title: "Thank you. Your booking is complete.", sub: "Your car is booked. Here&rsquo;s a summary of your car, payment details and what happens next." })}${TU.badge(`Booking reference &middot; ${o.id}`, { variant: "success", size: "s" })}</div>`,
+    TU.divider(),
+    coGrp(coSh("Car details"), TU.fetchedInfo({ items: [["Car", c.title], ["Transmission &middot; Odometer", `${c.trans} &middot; ${c.km}`], ["Delivery option", home ? "Home delivery" : `Pickup from the ${MK.hub}`], ["Estimated availability", home ? CO_AVAIL.home : CO_AVAIL.hub]], attrs: `data-part="thanks-car"` })),
+    TU.divider(),
+    coGrp(coSh("Payment details"), TU.fetchedInfo({ items: [["Payment mode", mode ? mode[1] : "Not selected"], ["Payment status", status], ["Order total", money(tot.total)], ["Remaining balance", money(tot.balance)], ...(co.trade ? [["Trade-in credit", money(tot.credit)]] : [])], attrs: `data-part="thanks-pay"` }),
+      `<div class="tu-btns">${TU.link("View price breakdown", { icon: "receipt-check-outline", attrs: `data-co-modal="bk"` })}</div>`)], "thanks")
+    + TU.sectionCard({ title: "What happens next?", attrs: `data-part="next-steps"`, items: [TU.vstepper(next, 0)] });
 }
 
-// Order review: after the booking, for the SA. The discount (a coupon on the lead, or an amount with a reason; a manager
-// approves above the limit) and the sales promise go on the order for the RM. A discount lowers the balance, never the deposit
-function coReview(t, o, co, tot) {
-  const d = SA_DAY[t], extra = +String(co.disc).replace(/\D/g, "") || 0, lim = SA_RULES.discountLimit, over = extra > lim;
-  return `${TU.info(`For you, not the customer: record what was agreed. It goes on the order for the RM and the delivery team. The deposit stays ${money(tot.paid || tot.dep)}; a discount lowers the balance.`, { attrs: `data-part="review-note"` })}
-    <div class="co-blk" data-part="review-disc">${coHead(tui("tag-sale-outlined", "sm"), "Discount", "A coupon on the lead, or an amount with a reason", tot.disc ? TU.badge(`&minus; ${money(tot.disc)}`, { variant: "success" }) : "")}
-      <div class="tu-coupons">${d.coupons.map(x => TU.coupon({ ...x, action: co.coupon === x.code ? TU.link("Remove", { attrs: `data-co-coupon=""` }) : TU.link("Apply", { attrs: `data-co-coupon="${x.code}"` }) })).join("")}</div>
-      <div class="tu-row2">${TU.textInput({ label: "Extra discount", value: co.disc, placeholder: money(0), id: "co-disc", attrs: `data-co-disc inputmode="numeric"` })}${TU.dropdown({ id: "co-reason", label: "Reason", options: ["Price match", "Loyalty", "Manager's discretion"], value: co.reason })}</div>
-      ${over ? TU.info(`Above ${money(lim)}: the hub manager approves it before it reaches the order.`, { state: "warning", icon: "lock-private-outline" }) : `<div class="tu-btns">${TU.badge(`A manager approves above ${money(lim)}`, { variant: "neutral", icon: "lock-private-outline" })}</div>`}</div>
-    <div class="co-blk" data-part="review-promise">${coHead(tui("checklist-list-outline", "sm"), "Sales promise", `What was promised to ${first(t)} before the handover`, co.promise.length ? TU.badge(`${co.promise.length} recorded`, { variant: "information" }) : "")}
-      <div class="tu-list">${SA_PROMISES.map((n, i) => TU.checkbox(n, { checked: co.promise.includes(i), attrs: `data-co-promise="${i}"` })).join("")}</div>
-      ${TU.textInput({ label: "Anything else promised", value: co.other, placeholder: "For example: a second key", id: "co-other", attrs: "data-co-other" })}</div>`;
+// 5 · Booking details: after the booking, for the SA. The pricing adjustment already agreed (a Modal; the hub manager
+// approves above the limit) and the sales promise refurbishment checklist go on the order for the RM
+function coDetails(t, o, co, tot) {
+  const lim = SA_RULES.discountLimit;
+  return coCard(co, [
+    coIntro("Review the agreed details and record any updates to this booking."),
+    co.reviewed ? TU.info("Booking details saved. The RM and the delivery team see them on the order.", { state: "positive", icon: "check-outline", attrs: `data-part="details-saved"`,
+      cta: `<div class="tu-btns">${TU.button("Hand off to delivery", { variant: "primary", size: "small", iconAfter: "arrow-right-outline", attrs: `data-go="N3"` })}</div>` }) : "",
+    coGrp(coSh("Pricing", TU.link("Edit pricing", { icon: "edit-outline", attrs: `data-co-modal="price"` })),
+      TU.paymentDetails([{ label: "Current order total", value: money(tot.total), highlight: true }, ...(tot.disc ? [{ label: `Agreed adjustment &middot; ${co.reason}`, value: `&minus; ${money(tot.disc)}`, cls: "credit" }] : [])], { showShadow: false, attrs: `data-part="pricing"` }),
+      !tot.disc ? `<small class="co-note">No pricing adjustment recorded.</small>` : tot.disc > lim ? TU.info(`Above ${money(lim)}: the hub manager approves it before it reaches the order.`, { state: "warning", icon: "lock-private-outline" }) : ""),
+    TU.divider(),
+    coGrp(coSh("Sales Promise Refurbishment Checklist"),
+      TU.dropdown({ id: "co-refurb", label: "Does this order need refurbishment?", options: ["No", "Yes", "NA"], value: co.refurb, required: true, attrs: `data-co-in="refurb"` })),
+    co.refurb === "Yes" ? coGrp(coQ("Checklist category"), `<div class="tu-chips" data-part="refurb">${CO_REFURB.map(x => TU.chip(x, { active: co.cat === x, attrs: `data-co-cat="${x}"` })).join("")}</div>`,
+      TU.textArea({ label: co.cat === "Comments" ? "Other Refurbish Comments" : `${co.cat} details`, id: "co-promise", value: co.promise, placeholder: "Record the agreed work", attrs: `data-co-in="promise"` })) : "",
+    TU.info("Changes saved here are reflected in the booking summary and price breakdown.")], "details");
 }
 
-// the payment summary beside every step: the total, what it includes so far, the deposit, and the price breakup behind
-// one Accordion, closed on every step until the customer asks
-function saSummary(t, o, co) {
-  const tot = coTotals(t, o, co), bal = tot.total - tot.paid;
-  const inc = [tot.pr.label.toLowerCase(), co.delivery === "home" ? "home delivery" : "hub pick-up"];
-  if (co.vas.length) inc.push(`${co.vas.length} VAS`);
-  if (tot.fee) inc.push("the BYOF fee");
-  if (tot.disc) inc.push("a discount");
-  const dep = tot.paid ? `${TU.badge("Deposit paid", { variant: "success", icon: "check-outline" })}<span>${money(tot.paid)} &middot; balance ${money(bal)}</span>`
-    : `${TU.badge(co.step >= CO.pay ? "Deposit due" : "Deposit at Payment", { variant: "warning" })}<span>${money(tot.dep)}</span>`;
-  return TU.sectionCard({ title: "Payment summary", subtitle: `${carShort(o.car)} &middot; ${o.id}`, attrs: `data-part="summary"`, items: [
-    `<div class="co-tot"><span>Total</span><b>${money(tot.total)}</b><small>Includes ${inc.join(", ")}</small></div>`, `<div class="co-dep">${dep}</div>`,
-    coBkAcc(t, o, co)] });
+// the price breakdown, the same on every step: every charge line by line, the order total, the trade-in credit and
+// the remaining balance. A payment counts once FinOps verifies it
+function coBreakup(t, o, co, tot) {
+  const au = CTX.market === "au", rows = [{ label: au ? "Car price (excl. government charges)" : "Car price", value: money(tot.price) }];
+  if (au) rows.push({ label: "Government charges", value: money(tot.govt) }, ...tot.govtRows.map(([label, v]) => ({ label, value: money(v), cls: "sub" })));
+  rows.push({ label: co.delivery === "home" ? "Home delivery" : "Pickup", value: tot.del ? money(tot.del) : "Free" });
+  rows.push({ label: "Value added services", value: money(tot.vas) }, ...co.vas.map(i => ({ label: SA_VAS[i][0], value: money(SA_VAS[i][1]), cls: "sub" })));
+  if (tot.disc) rows.push({ label: "Agreed discount", value: `&minus; ${money(tot.disc)}`, cls: "credit" });
+  rows.push("sep", { label: "Order total", value: money(tot.total), highlight: true });
+  if (tot.credit) rows.push({ label: "Trade-in credit", value: `&minus; ${money(tot.credit)}`, cls: "credit" });
+  rows.push("sep", { label: "Remaining balance", value: money(tot.balance), highlight: true });
+  return `<small class="co-note">Current booking &middot; Includes your latest selections</small>${TU.paymentDetails(rows, { showShadow: false, attrs: "data-co-breakup" })}${co.mode === "bank" && co.receipt ? TU.info("Transfer receipt received. Pending payments are deducted only after FinOps verification.") : ""}`;
 }
-// the one Payment breakup control, the same on every step: an Accordion, closed until someone asks
-const coBkAcc = (t, o, co) => TU.accordion({ title: "Payment breakup", subtitle: co.bk ? "Tap to close" : "Every charge, line by line", icon: "receipt-check-outline", open: co.bk, btnAttrs: `data-co-act="bk"`, attrs: `data-part="breakup"`, body: coBreakup(t, o, co) });
-// the breakup: what the steps so far have put in the price. The rows the current step changed are highlighted
-function coBreakup(t, o, co) {
-  const tot = coTotals(t, o, co), pr = tot.pr, s = co.step, coupon = SA_DAY[t].coupons.find(x => x.code === co.coupon);
-  const now = (i) => (i === s ? "now" : ""), extra = +String(co.disc).replace(/\D/g, "") || 0;
-  const rows = [];
-  if (CTX.market === "au") {
-    const g = [["Motor vehicle duty", Math.round(pr.price * 0.04223)], ["3 months registration", 173], ["CTP insurance", 147], ["Transfer fee", 46], ["Handling fee", 599]];
-    rows.push({ label: "Car price (EGC)", value: money(pr.price) }, { label: "Government charges", value: money(pr.govt) }, ...g.map(([label, v]) => ({ label, value: money(v), cls: "sub" })));
-  } else rows.push({ label: "Car price", value: money(pr.price) });
-  rows.push({ label: co.delivery === "home" ? "Home delivery" : "Pick-up at the hub", value: money(tot.del), cls: now(CO.del) });
-  if (s >= CO.vas) { if (co.vas.length) co.vas.forEach(i => rows.push({ label: SA_VAS[i][0], value: money(SA_VAS[i][1]), cls: now(CO.vas) })); else rows.push({ label: "VAS", value: "None", cls: now(CO.vas) }); }
-  if (tot.fee) rows.push({ label: "BYOF handling fee", value: money(tot.fee), cls: now(CO.pay) });
-  if (coupon) rows.push({ label: `Coupon ${coupon.code}`, value: `&minus; ${money(+coupon.value.replace(/\D/g, ""))}`, cls: now(CO.review) });
-  if (extra) rows.push({ label: `Discount: ${co.reason.toLowerCase()}`, value: `&minus; ${money(extra)}`, cls: now(CO.review) });
-  rows.push("sep", { label: "Total", value: money(tot.total), highlight: true });
-  if (s >= CO.pay) rows.push({ label: tot.paid ? "Deposit paid" : "Deposit due", value: tot.paid ? `&minus; ${money(tot.paid)}` : money(tot.dep), cls: now(CO.pay) }, { label: tot.paid ? "Balance" : "Balance after the deposit", value: money(tot.total - tot.paid) });
-  const hint = [CO.del, CO.vas, CO.pay, CO.review].includes(s) ? `<small class="co-bk-note"><i></i>Changed on this step</small>` : "";
-  return TU.paymentDetails(rows, { showShadow: false, attrs: "data-co-breakup" }) + hint;
+
+// what opens over the checkout: the price breakdown, the registration period, the add-ons store, the pricing adjustment
+function coModal(t, o, co, tot) {
+  const x = `data-co-act="modal-x"`, btns = (left, right) => `<div class="tu-btns">${left}<span class="sp"></span>${right}</div>`;
+  const cancel = TU.button("Cancel", { variant: "tertiary", size: "medium", attrs: x }), apply = (act, label = "Apply") => TU.button(label, { variant: "primary", size: "medium", attrs: `data-co-act="${act}"` });
+  if (co.modal === "bk") return TU.modal({ title: "Price breakdown", closeAttrs: x, attrs: `data-part="breakup-modal"`, body: coBreakup(t, o, co, tot) });
+  if (co.modal === "rego") return TU.modal({ title: "Edit Registration Details", closeAttrs: x, body: `<small class="co-note">Delivery state: ${co.state}</small>
+    ${TU.dropdown({ id: "co-rego-need", label: "REGO needed?", options: ["Yes"], value: "Yes", attrs: "disabled" })}
+    ${TU.dropdown({ id: "co-rego", label: "REGO period (months)", options: [3, 6, 12].map(n => [String(n), `${n} Months`]), value: String(co.rego) })}
+    ${TU.dropdown({ id: "co-plate", label: "Number plate", options: ["Standard"], value: "Standard", attrs: "disabled" })}${btns(cancel, apply("rego-apply"))}` });
+  if (co.modal === "vas") return TU.modal({ title: "CARS24 add-ons store", closeAttrs: x, body: `<p>Selected services are included in the order total.</p>
+    <div class="tu-list">${SA_VAS.map(([n, v], i) => TU.checkbox(n, { checked: (co.draft || []).includes(i), value: money(v), attrs: `data-co-draft="${i}"` })).join("")}</div>${btns(cancel, apply("vas-apply"))}` });
+  if (co.modal === "price") return TU.modal({ title: "Pricing adjustment", closeAttrs: x, body: `<p>Record a discount already agreed for this booking.</p>
+    ${TU.textInput({ label: `Discount amount (${CO_TRADE.unit})`, id: "co-disc", value: co.discDraft || "", placeholder: "0", hint: `Up to ${money(SA_RULES.discountLimit)} without the hub manager&rsquo;s approval.`, error: co.err === "disc" ? "Enter a discount within the order total." : "", attrs: `data-co-in="discDraft" inputmode="numeric"` })}
+    ${TU.textInput({ label: "Reason", id: "co-why", value: co.reasonDraft || "", placeholder: "Enter the agreed reason", error: co.err === "why" ? "Enter a reason for the adjustment." : "", attrs: `data-co-in="reasonDraft"` })}
+    ${btns(TU.link("Remove adjustment", { attrs: `data-co-act="disc-x"` }), apply("disc-apply", "Apply adjustment"))}` });
+  return "";
+}
+
+// the checkout's footer, a BottomActionBar on every step: the order total (the remaining balance from Payment on) with
+// View price breakdown, Previous and the step's main button; the visit's other exits under the menu
+function coFoot(t, o, co, tot) {
+  const list = coSteps(co), i = list.findIndex(([k]) => k === co.step), after = coAt(co.step) >= coAt("pay");
+  const cta = { addr: "Continue", vas: "Continue", pay: co.mode === "fin" ? "Continue to pre-approval" : "Complete booking", pre: "Complete booking", done: "Continue to booking details", details: "Save booking details" }[co.step];
+  const exits = [["Pays later: keep the link live", "N4", "clock"], ["Back to the test drives", "O1", "arrow-left"], ...(co.reviewed ? [["Hand off to delivery", "N3", "arrow-right"]] : [])];
+  const more = `<span class="v2-split"><button type="button" class="tu-btn tertiary medium co-more" data-menu aria-label="More actions" title="More actions">${ic("more-vertical")}</button><div class="v2-menu" hidden>${exits.map(([l, go, ico]) => `<button data-go="${go}">${ic(ico)}${l}</button>`).join("")}</div></span>`;
+  return `<div class="v2-foot co-foot dls" data-part="foot">${TU.bottomActionBar({ label: after ? "Remaining balance" : "Order total", price: money(after ? tot.balance : tot.total),
+    link: TU.link("View price breakdown", { attrs: `data-co-modal="bk" data-part="breakup"` }),
+    actions: [i > 0 ? TU.button("Previous", { variant: "secondary", size: "medium", attrs: `data-co-act="back"` }) : "", TU.button(cta, { variant: "primary", size: "medium", attrs: `data-co-act="next"${co.step === "vas" && !co.vasOk ? " disabled" : ""}` })], more })}</div>`;
 }
 
 // the five pages. Each is the visit frame with the action area on the DLS and CarGPT folded
@@ -926,19 +935,20 @@ function saDrives(t) {
 }
 
 // N2: the checkout of one car
-const CO_TIPS = [["Say this", "message-square", "Pick-up at the hub is free; home delivery is a flat fee."], ["Say this", "message-square", "Offer the warranty first: most customers who take one VAS take that."],
-  ["Say this", "message-square", "&ldquo;The deposit holds the car for you while we finish the paperwork.&rdquo;"], ["Say this", "message-square", "&ldquo;Your pre-approval covers the balance; the lender settles it once the contract is signed.&rdquo;"], ["Turn the tablet", "smile", "Let them read it: the car, the payment and what happens next. The breakup opens if they ask."],
-  ["Keep it factual", "lightbulb", "Record only what was agreed. Above the limit, the manager approves before it reaches the order."]];
+const CO_TIPS = { addr: ["Say this", "message-square", "Pickup at the hub is free; home delivery is a flat fee."], vas: ["Say this", "message-square", "Offer the warranty first: most customers who take one VAS take that."],
+  pay: ["Say this", "message-square", "&ldquo;The deposit holds the car for you while we finish the paperwork.&rdquo;"], pre: ["Say this", "message-square", "&ldquo;Your pre-approval covers the balance; the lender settles it once the contract is signed.&rdquo;"],
+  done: ["Turn the tablet", "smile", "Let them read it: the car, the payment and what happens next. The breakdown opens if they ask."],
+  details: ["Keep it factual", "lightbulb", "Record only what was agreed. Above the limit, the manager approves before it reaches the order."] };
 function saCheckoutPage(t) {
   const st = saState(t), list = st.orders.filter(o => !o.off);
   const o = list.find(x => x.id === PICKED.order) || list.find(x => x.disp === "deposit" && !x.booked) || list[0];
   if (o.step === 3) { o.disp = "deposit"; o.step = 4; }
   st.coOrder = o.id;
-  const co = coState(t, o), tip = CO_TIPS[co.step];
+  const co = coState(t, o), tot = coTotals(t, o, co), tip = CO_TIPS[co.step];
   return saPage(t, { id: "N2", title: `Checkout: ${carShort(o.car)}`, desc: `${o.id} &middot; one car at a time`,
-    right: TU.badge(co.reviewed ? "Order reviewed" : co.confirmed ? "Booking confirmed" : `Deposit ${money(coTotals(t, o, co).dep)}`, { variant: co.confirmed ? "success" : "warning", icon: co.confirmed ? "check-outline" : "wallet-3-outline" }),
-    body: saCheckout(t, o),
-    footer: foot(t, "N2", "Exit: booking complete, order reviewed", [["Pays later: keep the link live", "N4", "", "clock"], ["Back to the test drives", "O1", "", "arrow-left"], ["Hand off to delivery", "N3", "primary", "arrow-right", true, co.reviewed ? "" : "disabled"]]),
+    right: TU.badge(co.reviewed ? "Booking details saved" : o.booked ? "Booking complete" : "Checkout open", { variant: o.booked ? "success" : "information", icon: o.booked ? "check-outline" : "wallet-3-outline" }),
+    body: saCheckout(t, o), footer: coFoot(t, o, co, tot),
+    overlay: `${coModal(t, o, co, tot)}${co.toast ? TU.toast(co.toast, { attrs: "data-co-toast" }) : ""}`,
     gptOpts: { cards: [[tip[0], tip[1], `<p>${tip[2]}</p>`]] } });
 }
 

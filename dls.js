@@ -164,4 +164,29 @@ const TU = {
   timeSlots(attrs, items, selected) {
     return `<div class="tu-tslots">${items.map(x => `<button type="button" class="tu-tslot${x.value === selected ? " on" : ""}"${x.disabled ? " disabled" : ""} ${attrs} data-v="${x.value}">${x.label}${x.sub ? `<small>${x.sub}</small>` : ""}</button>`).join("")}</div>`;
   },
+  // RichRadioButton (@cspl/rich-radio-button): a bordered option with the radio, the title and the description under
+  // it, the brand ring once checked. rows add label-value lines under the description (a delivery option's location,
+  // dates and charge). It carries data-choice and data-value, so the screen's choice handler picks it
+  richRadio({ name, value, title, description = "", rows = [], checked, attrs = "" }) {
+    return `<button type="button" role="radio" aria-checked="${checked ? "true" : "false"}" class="tu-rr${checked ? " on" : ""}" data-choice="${name}" data-value="${value}"${attrs ? " " + attrs : ""}><span class="rd"></span>
+      <span class="bd"><b>${title}</b>${description ? `<small>${description}</small>` : ""}${rows.length ? `<span class="kv">${rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("")}</span>` : ""}</span></button>`;
+  },
+  // BottomActionBar, presentation desktop-compact: the label over the price and a link on the left, the actions (the
+  // secondary before the primary) on the right. more sits after the actions (another exit, a menu)
+  bottomActionBar({ label, price, link = "", actions = [], more = "", attrs = "" }) {
+    return `<div class="tu-bab"${attrs ? " " + attrs : ""}><div class="pr"><div class="am"><small>${label}</small><b data-bab-price>${price}</b></div>${link}</div>
+      <div class="ac">${actions.filter(Boolean).join("")}${more}</div></div>`;
+  },
+  // Toast: the dark pill with its text, placed over the screen it is drawn in
+  toast(text, { icon = "info-outline", attrs = "" } = {}) {
+    return `<div class="dls tu-toast" role="status"${attrs ? " " + attrs : ""}>${tui(icon, "base")}<span>${text}</span></div>`;
+  },
+  // TextArea: the label over a multi-line field, as TextInput
+  textArea({ label, value = "", id, placeholder = "", rows = 4, required, attrs = "" }) {
+    return `<div class="tu-ti"><label for="${id}">${label}${required ? `<span class="rq">*</span>` : ""}</label><textarea id="${id}" rows="${rows}" placeholder="${placeholder}"${attrs ? " " + attrs : ""}>${value}</textarea></div>`;
+  },
+  // Divider, default: a hairline across the card
+  divider() {
+    return `<hr class="tu-div">`;
+  },
 };

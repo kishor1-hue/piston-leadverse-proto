@@ -393,49 +393,27 @@
 .tu-pay .it.now{margin:0 -6px; padding:3px 6px; border-radius:6px; background:var(--tu-brand-50); color:var(--tu-text-primary);}
 [data-co-breakup] .it > span:first-child{white-space:normal;}
 
-/* the SA task's layouts: the checkout's steps beside the order summary */
-.sa-co{display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start;}
-.sa-co.full{grid-template-columns:minmax(0,1fr);}
+/* the SA task: a pane inside a tab, a small label */
 .sa-pane{display:flex; flex-direction:column; gap:14px;}
 .sa-pane[hidden]{display:none !important;}
 .sa-k{font-size:13px; font-weight:600; color:var(--tu-text-primary);}
-/* the checkout's step card: small headings, blocks, the send row, the payment summary's total and deposit */
-.co-blk{display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:12px; border:1px solid var(--tu-border-tertiary); background:var(--tu-surface);}
-.co-blk + .co-blk{margin-top:2px;}
-.co-h{display:flex; align-items:center; gap:10px;}
-.co-h .n{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:9999px; flex:none; background:var(--tu-brand-50); color:var(--tu-brand); font-size:13px; font-weight:600;}
-.co-h .tx{display:flex; flex-direction:column; gap:1px; flex:1; min-width:0;}
-.co-h .tx b{font-size:15px; line-height:20px; font-weight:600; color:var(--tu-text-primary);}
-.co-h .tx small{font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
-.co-lbl{font-size:13px; font-weight:600; color:var(--tu-text-secondary); margin-bottom:-4px;}
-.co-send{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px; border-radius:10px; background:var(--tu-brand-25);}
-.co-send .tx{display:flex; flex-direction:column; gap:2px; flex:1; min-width:180px;}
-.co-send .tx b{font-size:14px; font-weight:600; color:var(--tu-text-primary);}
-.co-send .tx small{font-size:12px; color:var(--tu-text-secondary);}
-.co-why{font-size:12px; color:var(--tu-text-secondary);}
-.co-nav{flex-wrap:wrap; row-gap:10px;}
-.co-blk .tu-coupons{display:flex; flex-direction:column; gap:10px;}
-.co-blk .tu-coupon .ft{flex-wrap:wrap; gap:4px 20px;}
-.co-blk .tu-coupon .ft > :last-child:not(span){margin-left:auto; white-space:nowrap;}
-.co-thanks{display:flex; flex-direction:column; gap:14px;}
-.co-2{display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start;}
-.co-tot{display:flex; flex-direction:column; gap:2px;}
-.co-tot span{font-size:12px; font-weight:500; color:var(--tu-text-secondary);}
-.co-tot b{font-size:24px; line-height:30px; font-weight:600; color:var(--tu-text-primary); font-variant-numeric:tabular-nums;}
-.co-tot small{font-size:12px; line-height:16px; color:var(--tu-text-secondary);}
-.co-dep{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--tu-text-primary);}
-.co-bk-note{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--tu-text-secondary);}
-.co-bk-note i{width:10px; height:10px; border-radius:3px; background:var(--tu-brand-50); border:1px solid var(--tu-brand-200);}
-/* BYOF at the checkout: the deposit on the brand tint, then the loan questions */
-.byof{display:flex; flex-direction:column; gap:16px; padding-top:4px; border-top:1px solid var(--tu-border-tertiary);}
-.byof-dep{display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:16px; background:var(--tu-brand-50);}
-.byof-dep h5{margin:0; font-size:16px; font-weight:600; color:var(--tu-text-primary);}
-.byof-dep > p{margin:0; font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
-.byof-dep .amt{display:flex; align-items:flex-start; justify-content:space-between; gap:12px;}
-.byof-dep .amt > span{padding-top:11px; font-size:14px; color:var(--tu-text-primary);}
-.byof-dep .amt .tu-ti{width:150px; flex:none;}
-.byof-dep .amt .tu-ti label{display:none;}
-.byof-dep .ref{font-size:13px; font-weight:500; color:var(--tu-brand);}
+/* the checkout (N2): a section heading inside a step card (an action on its right), the muted lines, a question, a
+   group, the thank-you's header; the footer is the BottomActionBar across the centre column */
+.co-grp{display:flex; flex-direction:column; gap:10px; min-width:0;}
+.co-sh{display:flex; align-items:center; justify-content:space-between; gap:12px;}
+.co-sh b{font-size:16px; line-height:22px; font-weight:600; color:var(--tu-text-primary);}
+.co-intro{margin:0; font-size:14px; line-height:20px; color:var(--tu-text-secondary);}
+.co-q{display:flex; align-items:center; font-size:15px; line-height:20px; color:var(--tu-text-primary);}
+.co-note{display:flex; align-items:center; gap:4px; font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
+.co-note.ok{color:var(--tu-mint-800);}
+.co-send{flex-wrap:wrap; row-gap:10px;}
+.co-ty{display:flex; flex-direction:column; align-items:center; gap:12px;}
+.co-ty .tu-success b{font-size:22px; line-height:28px;}
+.v2-foot.co-foot{display:block; padding:0; border-top:none;}
+.co-foot .co-more{padding:0 10px;}
+.co-foot .co-more .icon{width:18px; height:18px;}
+.co .tu-table td.right .tu-link{display:inline-flex;}
+.tu-pay .it.credit, .tu-pay .it.credit .v{color:var(--tu-mint-800);}
 .sa-total{display:flex; align-items:center; justify-content:space-between; padding:4px 2px; font-size:14px; color:var(--tu-text-secondary);}
 .sa-total b{font-size:15px; color:var(--tu-text-primary);}
 .sa-note{display:flex; align-items:flex-start; gap:8px; font-size:14px; color:var(--tu-text-primary);}
@@ -478,6 +456,31 @@
 .tu-info b{color:var(--tu-text-primary); font-weight:600;}
 
 /* Modal (@cspl/modal): neutral-950 backdrop at 60%, a 16px card, the title bar (fs-200) over the slate-50 body */
+/* RichRadioButton: a bordered option, the radio, the title and the line under it, label-value rows; the brand ring once checked */
+.tu-rr{display:flex; align-items:flex-start; gap:12px; width:100%; padding:16px; border-radius:12px; border:1px solid var(--tu-border-secondary); background:var(--tu-surface); text-align:left; font:inherit; color:var(--tu-text-primary); cursor:pointer;}
+.tu-rr:hover{border-color:var(--tu-brand-250);}
+.tu-rr.on{border-color:var(--tu-brand); box-shadow:inset 0 0 0 1px var(--tu-brand); background:var(--tu-brand-25);}
+.tu-rr .rd{flex:none; box-sizing:border-box; width:20px; height:20px; margin-top:1px; border-radius:9999px; border:1.5px solid var(--tu-border-secondary); background:var(--tu-surface);}
+.tu-rr.on .rd{border:6px solid var(--tu-brand);}
+.tu-rr .bd{display:flex; flex-direction:column; gap:4px; flex:1; min-width:0;}
+.tu-rr .bd b{font-size:15px; line-height:20px; font-weight:600;}
+.tu-rr .bd small{font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
+.tu-rr .kv{display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin-top:8px; font-size:13px; line-height:18px;}
+.tu-rr .kv span:nth-child(odd){color:var(--tu-text-secondary);}
+.tu-rr .kv span:nth-child(even){text-align:right; font-weight:500; color:var(--tu-text-primary);}
+/* BottomActionBar, desktop-compact: the label over the price and a link, then the actions */
+.tu-bab{display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 20px; background:var(--tu-surface); border-top:1px solid var(--tu-border-tertiary); box-shadow:0 -4px 12px rgba(16,24,40,.04);}
+.tu-bab .pr{display:flex; align-items:center; gap:20px; min-width:0;}
+.tu-bab .am{display:flex; flex-direction:column; gap:2px;}
+.tu-bab .am small{font-size:12px; line-height:16px; color:var(--tu-text-secondary);}
+.tu-bab .am b{font-size:20px; line-height:26px; font-weight:600; color:var(--tu-text-primary); font-variant-numeric:tabular-nums; white-space:nowrap;}
+.tu-bab .ac{display:flex; align-items:center; gap:10px;}
+.tu-bab .ac .tu-btn.primary{min-width:180px; justify-content:center;}
+/* Toast: the dark pill over the screen, above its footer */
+.tu-toast{position:absolute; left:50%; bottom:84px; transform:translateX(-50%); z-index:70; display:flex; align-items:center; gap:8px; max-width:min(440px, calc(100% - 48px)); padding:12px 16px; border-radius:12px; background:#0F172B; color:#fff; font-size:14px; line-height:20px; box-shadow:0 12px 24px -8px rgba(16,24,40,.35);}
+/* Divider and TextArea */
+.tu-div{width:100%; height:0; margin:2px 0; border:0; border-top:1px solid var(--tu-border-tertiary);}
+.tu-ti textarea{height:auto; min-height:96px;}
 .tu-modal{position:absolute; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;}
 .tu-modal .bk{position:absolute; inset:0; background:#0A0A0A; opacity:.6;}
 .tu-modal .ct{position:relative; width:480px; max-width:calc(100% - 48px); border-radius:16px; overflow:hidden; background:var(--tu-surface); box-shadow:0 24px 48px -12px rgba(16,24,40,.3);}

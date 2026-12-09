@@ -475,21 +475,16 @@ function mountSaTask(root) {
   const redraw = redrawStage;
   const toggle = (list, v) => { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); };
   root.addEventListener("click", (e) => {
-    const el = e.target.closest("[data-tab], [data-choice], [data-sa-dl], [data-sa-dlcheck], [data-sa-keep], [data-sa-add], [data-sa-check], [data-sa-next], [data-co-act], [data-co-vas], [data-co-promise], [data-co-coupon], [data-co-via], [data-byof]");
+    const el = e.target.closest("[data-tab], [data-choice], [data-sa-dl], [data-sa-dlcheck], [data-sa-keep], [data-sa-add], [data-sa-check], [data-sa-next], [data-co-act], [data-co-vas], [data-co-goto], [data-co-modal], [data-co-draft], [data-co-cat]");
     if (!el || el.disabled) return;
     e.preventDefault();
-    const d = el.dataset, c = co();
+    const d = el.dataset, c = co(), was = c && c.step;
     if (d.tab) {
       const g = el.parentElement.dataset.tuTabs;
       if (g === "t1") st.tab = d.tab; else if (g === "t3") st.cars = d.tab; else if (g === "pre" && c) c.pre = d.tab;
     } else if (d.choice) {
       if (d.choice.startsWith("disp:")) order(d.choice.slice(5)).disp = d.value;
-      else if (c) {
-        const k = { "co-delivery": "delivery", "co-pay": "pay", "co-method": "method" }[d.choice];
-        // another deposit method: the request goes out again, and an unpaid Stripe link is dropped
-        if (k === "method" && c.method !== d.value) { c.sent = false; if (c.stripe !== "paid") c.stripe = "idle"; }
-        c[k] = d.value;
-      }
+      else if (c) { const k = { "co-delivery": "delivery", "co-mode": "mode" }[d.choice]; if (k) { c[k] = d.value; c.err = ""; } }
     } else if (d.saDl) st.dl[+d.saDl] = true;
     else if (d.saDlcheck) st.checks[+d.saDlcheck] = !st.checks[+d.saDlcheck];
     else if (d.saKeep) { const o = order(d.saKeep); o.off = !o.off; }
@@ -499,68 +494,83 @@ function mountSaTask(root) {
       else st.orders.push({ id: `BK-${(t === "walkin" ? 89004 : 88213) + st.orders.length}`, car: d.saAdd, slot: "Now", step: 0, disp: null, booked: false, new: true });
     } else if (d.saCheck) { const o = order(d.order); o[d.saCheck] = !o[d.saCheck]; }
     else if (d.saNext) { const o = order(d.saNext); o.step = Math.min(3, o.step + 1); }
-    else if (d.coVas && c) toggle(c.vas, +d.coVas);
-    else if (d.coPromise && c) toggle(c.promise, +d.coPromise);
-    else if (d.coCoupon !== undefined && c) c.coupon = d.coCoupon || null;
-    else if (d.coVia && c) toggle(c.via, d.coVia);
-    else if (d.byof && c) { const b = byofOf(c); if (d.byof === "how") b.how = d.v; else if (d.byof === "callback") b.callback = true; }
-    else if (d.coAct && c) {
-      // Payment's Confirm the booking books the car; after that the checkout can't go back past the thank-you. The
-      // breakup closes on every step change, so the customer sees it only when they ask
-      // Payment goes on to Pre-approval for In-house finance; otherwise it confirms the booking itself
-      if (d.coAct === "next") {
-        if (c.step === CO.pre || (c.step === CO.pay && c.pay !== "fin")) { c.confirmed = true; order(st.coOrder).booked = true; c.step = CO.booked; }
-        else c.step = Math.min(CO.review, c.step + 1);
-        c.bk = false;
-      } else if (d.coAct === "back") { c.step = Math.max(c.confirmed ? CO.booked : 0, c.step - 1); c.bk = false; }
-      else if (d.coAct === "bk") c.bk = !c.bk;
-      else if (d.coAct === "send") { c.sent = true; if (c.method === "stripe" && c.stripe !== "paid") c.stripe = "sent"; }
-      else if (d.coAct === "pre-send") c.preSent = true;
-      else if (d.coAct === "pre-run") c.preRun = true;
-      else if (d.coAct === "receipt") c.receipt = true;
-      else if (d.coAct === "stripe-paid") c.stripe = "paid";
-      else if (d.coAct === "summary-send") c.summarySent = true;
-      else if (d.coAct === "review") c.reviewed = true;
-    }
+    else if (c) coClick(c, d);
     redraw();
+    // a new step starts at the top, as a new page would
+    if (c && c.step !== was) { const sc = $("#pv-stage .v2-content"); if (sc) sc.scrollTop = 0; }
   });
-  // the extra discount and its reason are typed; the summary follows on change
-  const disc = root.querySelector("[data-co-disc]"), reason = root.querySelector("#co-reason");
-  if (disc) disc.addEventListener("change", () => { const c = co(); if (c) { c.disc = disc.value; redraw(); } });
-  if (reason) reason.addEventListener("change", () => { const c = co(); if (c) { c.reason = reason.value; redraw(); } });
-  const other = root.querySelector("[data-co-other]");
-  if (other) other.addEventListener("input", () => { const c = co(); if (c) c.other = other.value; });
-  // BYOF: the lender redraws (Other and the nudge follow it); typing only updates the state, the deposit's error and
-  // slider, and Continue, in place, so a click right after still lands; letting go of the slider redraws
-  const c0 = co();
-  if (!c0 || !byofOn(c0)) return;
-  const o0 = order(st.coOrder), next = root.querySelector('[data-co-act="next"]');
-  const sync = () => {
-    const c = co(), max = coTotals(t, o0, c).total, err = byofErr(c, max);
-    const ti = root.querySelector("#byof-dep").closest(".tu-ti"), hl = ti.querySelector(".hl");
-    ti.classList.toggle("err", !!err);
-    if (err && !hl) ti.insertAdjacentHTML("beforeend", `<small class="hl">${err}</small>`); else if (hl) { if (err) hl.textContent = err; else hl.remove(); }
-    if (next) next.disabled = !byofOk(c, max) || !(c.receipt || c.stripe === "paid");
-  };
-  const lender = root.querySelector("[data-byof-lender]");
-  if (lender) lender.addEventListener("change", () => { byofOf(co()).lender = lender.value; redraw(); });
-  root.querySelectorAll("[data-byof-in]").forEach(inp => inp.addEventListener("input", () => {
-    byofOf(co())[inp.dataset.byofIn] = inp.value;
-    if (inp.dataset.byofIn !== "deposit") return sync();
-    const r = root.querySelector("[data-byof-range]"), v = byofAmt(co());
-    if (r && v) { r.value = Math.max(+r.min, Math.min(+r.max, v)); r.style.setProperty("--p", `${((r.value - r.min) / (r.max - r.min)) * 100}%`); }
-    sync();
-  }));
-  const range = root.querySelector("[data-byof-range]");
-  if (range) {
-    range.addEventListener("input", () => {
-      byofOf(co()).deposit = range.value;
-      range.style.setProperty("--p", `${((range.value - range.min) / (range.max - range.min)) * 100}%`);
-      root.querySelector("#byof-dep").value = money(+range.value);
-      sync();
-    });
-    range.addEventListener("change", redraw);
+  // the checkout (N2): a step reached opens again; a modal opens with a copy of what it edits; Continue checks the step
+  // first and says what is missing in a toast. Booking the car happens on the step before Booking complete
+  function coClick(c, d) {
+    const au = CTX.market === "au", say = (msg) => { c.toast = msg; };
+    if (d.coGoto) { c.step = d.coGoto; c.err = ""; return; }
+    if (d.coModal) {
+      c.modal = d.coModal; c.err = "";
+      if (d.coModal === "vas") c.draft = [...c.vas];
+      if (d.coModal === "price") { c.discDraft = c.disc ? String(c.disc) : ""; c.reasonDraft = c.reason; }
+      return;
+    }
+    if (d.coDraft) return toggle(c.draft, +d.coDraft);
+    if (d.coVas) return toggle(c.vas, +d.coVas);
+    if (d.coCat) { c.cat = d.coCat; return; }
+    switch (d.coAct) {
+      case "next": {
+        if (c.step === "addr" && (au ? !/^\d{4}$/.test(c.postcode) : !String(c.postcode).trim())) { c.err = "postcode"; return say(au ? "Enter a valid 4-digit postcode." : "Enter the area."); }
+        if (c.step === "addr" && c.delivery === "home" && !c.street.trim()) { c.err = "street"; return say("Enter the delivery address."); }
+        if (c.step === "vas" && !c.vasOk) return say("Confirm VAS with the customer to continue.");
+        if (c.step === "pay" && !c.mode) return say("Choose a payment mode to continue.");
+        if (c.step === "pay" && c.trade && !(+String(c.tradeValue).replace(/\D/g, "") > 0)) { c.err = "trade"; return say("Enter the trade-in value, or untick the trade-in."); }
+        if (c.step === "details") { c.reviewed = true; return say("Booking details saved. The customer summary is up to date."); }
+        const list = coSteps(c), next = list[list.findIndex(([k]) => k === c.step) + 1][0];
+        if (next === "done") order(st.coOrder).booked = true;
+        c.err = ""; c.step = next;
+        if (coAt(next) > coAt(c.max)) c.max = next;
+        return;
+      }
+      case "back": { const list = coSteps(c), i = list.findIndex(([k]) => k === c.step); if (i > 0) c.step = list[i - 1][0]; c.err = ""; return; }
+      case "vas-ok": c.vasOk = !c.vasOk; return;
+      case "sms": case "email": c[d.coAct] = true; return say(`${d.coAct === "sms" ? "SMS" : "Email"} sent to ${first(t)} with the payment details.`);
+      case "receipt": c.receipt = true; return say("Receipt saved. FinOps will verify the payment.");
+      case "receipt-x": c.receipt = false; return;
+      case "trade": c.trade = !c.trade; return;
+      case "pre-send": c.preSent = true; return;
+      case "pre-run": c.preRun = true; return;
+      case "modal-x": c.modal = ""; c.err = ""; return;
+      case "rego-apply": { const s = root.querySelector("#co-rego"); if (s) c.rego = +s.value; c.modal = ""; return say("Registration period updated across the booking."); }
+      case "vas-apply": c.vas = [...c.draft].sort((a, b) => a - b); c.modal = ""; return;
+      case "disc-x": c.disc = 0; c.reason = ""; c.modal = ""; c.err = ""; return say("Pricing adjustment removed.");
+      case "disc-apply": {
+        const n = +String(c.discDraft || "0").replace(/\D/g, "") || 0, why = String(c.reasonDraft || "").trim();
+        if (n > coTotals(t, order(st.coOrder), { ...c, disc: 0 }).total) { c.err = "disc"; return say("Enter a discount within the order total."); }
+        if (n > 0 && !why) { c.err = "why"; return say("Enter a reason for the adjustment."); }
+        c.disc = n; c.reason = why; c.modal = ""; c.err = "";
+        return say(n > SA_RULES.discountLimit ? "Pricing updated. Above the limit, the hub manager approves it." : "Pricing updated across the booking.");
+      }
+    }
   }
+  const c0 = co();
+  if (!c0 || VS.step !== "N2") return;
+  // typing only updates the state, so a click right after still lands. A select redraws; the trade-in value updates its
+  // credit and the footer's balance in place, then redraws when the field is left. Typing clears the field's error
+  root.querySelectorAll("[data-co-in]").forEach(inp => {
+    const k = inp.dataset.coIn;
+    if (inp.tagName === "SELECT") return inp.addEventListener("change", () => { c0[k] = inp.value; redraw(); });
+    inp.addEventListener("input", () => {
+      c0[k] = inp.value;
+      if (k === "tradeValue") {
+        const tot = coTotals(t, order(st.coOrder), c0), cr = root.querySelector("[data-co-credit]"), pr = root.querySelector("[data-bab-price]");
+        if (cr) cr.textContent = money(tot.credit);
+        if (pr) pr.textContent = money(tot.balance);
+      }
+      const ti = inp.closest(".tu-ti");
+      if (ti && ti.classList.contains("err")) { ti.classList.remove("err"); const hl = ti.querySelector(".hl"); if (hl) { if (hl.dataset.tiHint) hl.textContent = hl.dataset.tiHint; else hl.remove(); } c0.err = ""; }
+    });
+    if (k === "tradeValue") inp.addEventListener("change", redraw);
+  });
+  // the stepper's reached steps open from the keyboard too
+  root.querySelectorAll("[data-co-goto]").forEach(x => x.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); x.click(); } }));
+  // a toast stays a few seconds
+  if (c0.toast) { const msg = c0.toast; setTimeout(() => { if (c0.toast !== msg) return; c0.toast = ""; const el = document.querySelector("[data-co-toast]"); if (el) el.remove(); }, 3500); }
 }
 
 // the TD reminder call (P8r): what the customer said (Coming, Reschedule, Cancel) and that outcome's inputs go into its
@@ -898,13 +908,12 @@ function renderChanges() {
     <h1 class="doc-h">What changed after review</h1>
     <p class="doc-sub">Notes on the PISTON board, how the calling team works, the Leadverse TD Journey design file, Australia, and the latest walk through the ground journey. Here is what each one does to the journey and to the screens.</p>
     <div class="chg-cards">
-      <div class="chg-card wide"><div class="q">&ldquo;Feedback from users on the checkout: one consistent payment breakup CTA on every screen, updated with what each screen adds, and the breakdown not shown until asked. Discounts out of the flow, after payment. Payment and deposit on one screen. A thank-you with the car, the payment, the breakup and next steps. Then a stage for the discount and the sales promise, named so it doesn't tempt the customer to ask&rdquo;</div><h4>The checkout after user feedback: the breakup on request, payment on one screen, the discount after the booking</h4>
-        <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Discount &rarr; Promise &rarr; Payment mode &rarr; Pre-approval &rarr; Deposit &rarr; Confirmed, with the price breakdown always open beside it</span><span class="k">After</span><span class="seq">Delivery &rarr; VAS &rarr; <em>Payment</em> (the mode, the request, the receipt) &rarr; <em>Pre-approval</em> (In-house finance only) &rarr; <em>Booked</em> (the thank-you) &rarr; <em>Order review</em> (the discount, the sales promise)</span></div>
-        <p><b>The breakup, one control on every step.</b> The payment summary beside each step shows the total, what it includes so far and the deposit. The breakup itself sits behind a <em>Payment breakup</em> accordion (Turbo UI Accordion), closed until someone asks and closed again on Continue or Back. Inside, the rows the current step changed are highlighted: delivery, each VAS, the BYOF fee, the deposit, a discount. The thank-you carries the same accordion under Your payment. Try ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
-        <p><b>Payment, one card in two sections.</b> 1: the payment mode (Cash, In-house finance, or BYOF with its questions), the deposit method (bank transfer or a Stripe link) and <em>Send to the customer</em> by SMS and Email. 2: for a bank transfer, the account, the reference and the amount to check, then the receipt; for a link, Stripe's status. Confirm the booking turns on once the deposit is paid.</p>
-        <p><b>Pre-approval, the next tab for In-house finance.</b> Picking In-house finance turns Payment's button into <em>Next: pre-approval</em>: the pre-approval on file, checked against the balance after the deposit, or for a walk-in the link by SMS and Email, or fill it now. Confirm the booking is there. For Cash and BYOF the stepper shows it as Not needed and Payment confirms the booking.</p>
-        <p><b>The thank-you.</b> Across the whole width, for the customer: Thank you, the car (reserved), the payment (deposit, method, reference, time, balance), the breakup on request, and What happens next (Turbo UI VerticalStepper): the contract, the balance by payment mode, the RM's call to book the pick-up or delivery, the handover. <em>Send this summary</em> sends it by SMS and Email. No Back: the booking is confirmed.</p>
-        <p><b>Order review, the stage after.</b> Named for what the SA does, checking the order before the hand-off; nothing in the name says there is something to gain, and the badge reads SA view. It holds the discount (a coupon on the lead, or an amount with a reason; a manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise. A discount lowers the balance, never the deposit. Hand off to delivery turns on once the review is saved.</p></div>
+      <div class="chg-card wide"><div class="q">&ldquo;The same checkout I want in my PISTON&rdquo;, after the Leadverse checkout feedback prototype</div><h4>The checkout, rebuilt like the feedback prototype: numbered steps, the total in the footer, Booking complete then Booking details</h4>
+        <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Payment &rarr; Pre-approval &rarr; Booked &rarr; Order review, with a payment summary column and a breakup accordion</span><span class="k">After</span><span class="seq"><em>Address</em> &rarr; <em>VAS</em> &rarr; <em>Payment</em> (and the trade-in) &rarr; <em>Pre-approval</em> (In-house finance only) &rarr; <em>Booking complete</em> &rarr; <em>Booking details</em>, with the total and View price breakdown in the footer</span></div>
+        <p><b>One column, the total in the footer.</b> A numbered stepper (a step reached opens again), then the step's card with <em>Step n of 5</em>. The footer is a BottomActionBar on every step: the order total (the remaining balance from Payment on), <em>View price breakdown</em> (a Modal: every charge, the order total, the trade-in credit and the remaining balance), Previous and the step's button. What is missing shows in a Toast. Try ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
+        <p><b>Address, then VAS.</b> The state and postcode (the emirate and area in the UAE), then Pickup or Home delivery as two RichRadioButtons with the location, the dates and the charge. Registration Details, whose period (3, 6 or 12 months) changes the government charges in Australia. VAS: the manufacturer warranty, the add-ons from the CARS24 add-ons store (a Modal) in a table, and <em>VAS confirmed with customer</em>, which turns Continue on.</p>
+        <p><b>Payment and the trade-in.</b> Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in is ticked here, prefilled from a saved offer, and its credit lowers the remaining balance as it is typed. In-house finance turns the button into <em>Continue to pre-approval</em>: the pre-approval is its own step before the booking.</p>
+        <p><b>Booking complete, then Booking details.</b> The customer sees Thank you, the booking reference, the car, the payment and its status, and What happens next. Booking details is for the SA: the pricing adjustment already agreed (the hub manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise refurbishment checklist. Hand off to delivery turns on once they are saved.</p></div>
       <div class="chg-card wide"><div class="q">&ldquo;In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value&rdquo;</div><h4>Add disposition on every visit screen, from the CMS form JSON</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">The disposition only at the end: N1 for a video TD, or Customer left in the footer menu</span><span class="k">After</span><span class="seq"><em>Add disposition</em> on every screen from check-in to the close &rarr; the <em>Test Drive Disposition</em> form: Checked-In and no TD done (&rarr; the reason), No Show or Attempting Rebook &rarr; <em>Save disposition</em></span></div>
         <p><b>Where.</b> Beside Details &amp; contacts in the lead pane (S1 to N7), in the content header of a video TD, and on the receptionist's Today row at check-in (a no-show or a rebook). Try it at ${stepLink("T2", "", { market: "au", track: "booked" })} or ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>

@@ -653,20 +653,20 @@ const STEPS = [
   },
   { id: "N2", phase: "N", name: { hub: "Checkout", vtd: "Collect token" }, tracks: ["booked", "walkin", "vtd"],
     owner: { hub: "SA", vtd: "VTD operator" }, device: { hub: "tablet", vtd: "video" },
-    purpose: { hub: "Check out one car, start to end, with a stepper inside the page: the address and the delivery mode, VAS, then Payment on one card (the payment mode, for BYOF in Australia with the deposit they can pay and their loan; the deposit method; the request sent by SMS and Email; the receipt for a bank transfer). In-house finance adds a Pre-approval step after Payment. Confirming the booking shows the customer a thank-you, then Order review records the discount and the sales promise. The price breakup stays behind one Payment breakup accordion on every step. Another TD'd car is checked out the same way, from the test drives page.", vtd: "Send a payment link while the customer is still on the call." },
+    purpose: { hub: "Check out one car, start to end, with a numbered stepper inside the page: Address (where the car goes, pickup or home delivery with their dates and charges, the registration), VAS (the warranty, the add-ons, confirmed with the customer), then Payment (the payment mode, the request by SMS and Email, the receipt for a bank transfer, the trade-in). In-house finance adds a Pre-approval step after Payment. Complete booking shows the customer Booking complete, then Booking details records the agreed pricing adjustment and the sales promise. The footer carries the total and View price breakdown on every step. Another TD'd car is checked out the same way, from the test drives page.", vtd: "Send a payment link while the customer is still on the call." },
     source: { trigger: { hub: "Disposition Pay deposit on an order (O1)", vtd: "Decision: ready to buy" },
-      data: { hub: ["OMS: the order, price and price breakup", "Customer address", "VAS catalogue", "Coupons and discount rules (approval above a limit)", "Sales promise checklist", "Finance service: pre-approval, prefilled when it exists, or the link to send", "Finance service: BYOF details (the deposit, loan type, lender, broker, rate, weekly repayment) and the callback request", "Payments: bank transfer (receipt upload) or Stripe (link, confirmed by webhook)"], vtd: ["Payment service: Noon, DAPI, CBD UAE", "OMS: token amount for this order", "Notification engine: payment link"] } },
+      data: { hub: ["OMS: the order, price and price breakup", "Customer address", "VAS catalogue", "Pickup hubs and delivery dates and charges by postcode", "Registration charges by period (Australia)", "Trade-in: a saved offer on the lead", "Discount rules (approval above a limit)", "Sales promise refurbishment checklist", "Finance service: pre-approval, prefilled when it exists, or the link to send", "Payments: a secure card link, or a bank transfer receipt FinOps verifies"], vtd: ["Payment service: Noon, DAPI, CBD UAE", "OMS: token amount for this order", "Notification engine: payment link"] } },
     entry: { hub: ["Disposition Pay deposit", "Car still available"], vtd: ["Ready to buy", "Car still available"] },
     exits: {
-      hub: [{ when: "Deposit paid, the booking confirmed and the order review saved", to: "N3", state: "BOOKING CONFIRMED" }, { when: "Another TD'd car to check out: back to the test drives", to: "O1" }, { when: "Customer leaves before paying: the link stays live, follow-up set", to: "N4" }],
+      hub: [{ when: "Booking complete and the booking details saved", to: "N3", state: "BOOKING CONFIRMED" }, { when: "Another TD'd car to check out: back to the test drives", to: "O1" }, { when: "Customer leaves before paying: the link stays live, follow-up set", to: "N4" }],
       vtd: [{ when: "Gateway confirms the payment", to: "N3", state: "TOKEN PAID" }, { when: "Customer leaves before paying: link stays live, follow-up set", to: "N4" }],
     },
     state: { hub: "BOOKING CONFIRMED", vtd: "TOKEN PAID" },
     screen: { name: { hub: "SA task &rsaquo; Checkout", vtd: "Next step &rsaquo; Token" }, build: "new",
-      pattern: { hub: "One car's checkout: a Stepper (Delivery, VAS, Payment, Pre-approval for In-house finance only, Booked, Review), the step's DLS controls, and the payment summary beside them with the Payment breakup Accordion, closed until asked. Payment is one card in two sections; Booked is a full-width thank-you; Review holds the discount and the sales promise", vtd: "QR, bank transfer or payment link. Status comes from the gateway, with no manual Mark as paid" },
+      pattern: { hub: "One car's checkout: a numbered Stepper (Address, VAS, Payment, Pre-approval for In-house finance only, Booking complete, Booking details), each step a SectionCard with a Step n of 5 badge and its DLS controls (RichRadioButton for the delivery and the payment mode), and a BottomActionBar with the total, View price breakdown, Previous and the step's button. The breakdown and the edits open in a Modal; missing input shows in a Toast", vtd: "QR, bank transfer or payment link. Status comes from the gateway, with no manual Mark as paid" },
       route: { booked: "/tasks/sa/BK-88213?page=checkout", walkin: "/tasks/sa/VS-2041?page=checkout", vtd: "/test-drives/BK-88190?stage=next-step&step=token" } },
     dap: { hub: "Read-only. The customer pays the token in the consumer app and DAP shows TOKEN_PAYMENT_SUCCESS; VAS, discount and delivery are set later by the RM.", vtd: "Read-only. The customer pays in the consumer app and DAP shows TOKEN_PAYMENT_SUCCESS." },
-    changed: { hub: "The SA checks out the car in the visit: delivery, VAS and payment, then the booking is confirmed and the customer sees a thank-you. The discount and the sales promise come after, in Order review. The price breakup opens only when asked. One car at a time.", vtd: null },
+    changed: { hub: "The SA checks out the car in the visit, step by step: address, VAS, payment and trade-in, then Complete booking and the customer sees Booking complete. The pricing adjustment and the sales promise come after, in Booking details. The price breakdown opens from the footer on every step. One car at a time.", vtd: null },
   },
   { id: "N3", phase: "N", name: "Handoff to delivery", tracks: ["booked", "walkin", "vtd"],
     owner: "System, then RM", device: { hub: "tablet", vtd: "video" },
@@ -850,7 +850,13 @@ const SA_DAY = marketTable({
 const SA_VAS = marketTable([["Extended warranty, 1 yr", 1499], ["Service contract, 1 yr", 1290], ["Window tinting", 799], ["Ceramic coating, 3 yr", 1990], ["Comprehensive insurance, 12 months", 2450]],
   { au: [["Extended warranty, 1 yr", 699], ["Service contract, 1 yr / 15,000 km", 690], ["Tinting, 3M FX-ST", 399], ["Ceramic coating, 3 yr", 990], ["Comprehensive insurance, 12 months", 1250]] });
 const SA_RULES = marketTable({ delivery: 299, discountLimit: 2000 }, { au: { delivery: 299, discountLimit: 500 } });
-const SA_PROMISES = ["New tyres", "Paint scratches and dents repaired", "Periodic service", "Brakes checked"];
+// the sales promise refurbishment checklist's categories, as on the live order screen
+const CO_REFURB = ["AC", "Brake/Accel", "Electrical", "Engine", "Exteriors", "Interiors", "Lights", "Servicing", "Steering", "Suspension", "Transmission", "Tyres", "Comments"];
+// the checkout's address step: the states (Australia) or emirates (UAE) to pick from, when the car can be picked up or
+// delivered, and the trade-in value a saved offer prefills
+const CO_STATES = marketTable(["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah", "Umm Al Quwain"], { au: ["QLD", "NSW", "VIC", "ACT", "SA", "WA", "TAS", "NT"] });
+const CO_AVAIL = { hub: "23&ndash;27 Nov", home: "25&ndash;27 Nov" };
+const CO_TRADE = marketTable({ value: 15000, unit: "AED" }, { au: { value: 4500, unit: "AUD" } });
 
 // ---------------------------------------------------------------- finance pre-approval (P7f)
 // How the customer pays, set in the lead pane on the call and confirmed at TD type (P4). In-house finance and BYOF
