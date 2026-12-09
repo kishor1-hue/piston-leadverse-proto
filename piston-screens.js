@@ -629,7 +629,7 @@ function coState(t, o) {
     const m = au ? addr.match(/\b([A-Z]{2,3})\s+(\d{4})$/) : null, parts = addr.split(",").map(x => x.trim());
     st.co[o.id] = { step: "addr", max: "addr", state: au ? (m ? m[1] : "VIC") : parts[parts.length - 1], postcode: au ? (m ? m[2] : "") : parts[parts.length - 2] || "",
       delivery: "hub", street: addr, rego: au ? 3 : 12, vas: [0, 1], vasOk: false, mode: "", sms: false, email: false, receipt: false,
-      trade: false, tradeValue: coOffer(t) ? String(CO_TRADE.value) : "", pre: t === "walkin" ? "link" : "done", preSent: false, preRun: false,
+      trade: false, tradeValue: "", ti: {}, pre: t === "walkin" ? "link" : "done", preSent: false, preRun: false,
       disc: 0, reason: "", refurb: "No", cat: "Comments", promise: "", reviewed: false, err: "", modal: "", toast: "" };
   }
   return st.co[o.id];
@@ -737,17 +737,15 @@ function coPayment(t, o, co, tot) {
     mode ? TU.info(mode[3](), { state: co.mode === "fin" ? "brand" : "general", attrs: `data-part="pay-note"` }) : ""]);
   const receipt = co.mode === "bank" ? TU.sectionCard({ title: "Bank transfer receipt", attrs: `data-part="pay-receipt"`, items: [
     coIntro("Upload the customer&rsquo;s receipt when available. FinOps will verify the payment."),
-    TU.fileUploadCard({ title: "Payment receipt", description: co.receipt ? "receipt.pdf &middot; 240 KB" : "PDF, JPEG, PNG or WebP &middot; Maximum 10 MB", uploaded: co.receipt, previewLabel: "PDF",
+    TU.fileUploadCard({ title: "Payment receipt", description: co.receipt ? "receipt.pdf &middot; 240 KB" : "PDF, JPEG, PNG or WebP &middot; Maximum 10 MB", uploaded: co.receipt, previewLabel: "PDF", buttonAttrs: `data-co-act="receipt"`,
       badge: co.receipt ? TU.badge("Pending FinOps verification", { variant: "warning", size: "s" }) : "", cta: co.receipt ? TU.link("Remove", { attrs: `data-co-act="receipt-x"` }) : TU.link("Use a sample", { attrs: `data-co-act="receipt"` }) })] }) : "";
-  const saved = coOffer(t);
-  const trade = TU.sectionCard({ title: "Trade-in", attrs: `data-part="trade"`, items: [
-    TU.checkbox("Customer opting for trade-in", { checked: co.trade, attrs: `data-co-act="trade"` }),
-    co.trade ? coGrp(saved ? TU.info(`Saved trade-in offer available &middot; ${saved}. Review or edit the value to apply it to this booking.`, { state: "brand" })
-        : TU.info("No saved trade-in offer on the lead. Enter the value agreed with the customer."),
-      TU.textInput({ label: `Trade-in value (${CO_TRADE.unit})`, id: "co-trade", value: co.tradeValue, required: true, placeholder: "0", hint: saved ? "Prefilled from the saved offer. You can enter or edit the value here." : "Enter the value from the trade-in offer.", error: co.err === "trade" ? "Enter the trade-in value." : "", attrs: `data-co-in="tradeValue" inputmode="numeric"` }),
-      TU.paymentDetails([{ label: "Trade-in credit", value: `<span data-co-credit>${money(tot.credit)}</span>`, highlight: true }], { showShadow: false }),
-      `<small class="co-note">Subject to inspection and offer acceptance. Applied credit reduces the remaining balance.</small>`)
-      : coIntro("No trade-in credit applied to this booking.")] });
+  const saved = coOffer(t), ti = co.ti, au = CTX.market === "au";
+  const trade = TU.sectionCard({ title: "Trade-in", right: TU.link("Edit", { icon: "edit-outline", attrs: `data-co-modal="trade" data-part="trade-edit"` }), attrs: `data-part="trade"`, items: co.trade ? [
+    TU.fetchedInfo({ items: [["Consumer opted Trade-In", "Yes"], ["Car", [ti.year, ti.make, ti.model, ti.variant].filter(Boolean).join(" ")], ["Registration", `${ti.rego} &middot; ${ti.state}`], ["Odometer", `${(+String(ti.km).replace(/\D/g, "") || 0).toLocaleString("en-AU")} km`],
+      ["Pending finance", ti.fin], ["Written off", ti.wo], ...(ti.vin ? [["VIN", ti.vin]] : []), ...(au ? [["PPSR document", ti.ppsr ? "Uploaded &middot; Pending" : "Not uploaded"]] : [])], attrs: `data-part="trade-in"` }),
+    TU.paymentDetails([{ label: "Trade-in credit", value: `<span data-co-credit>${money(tot.credit)}</span>`, highlight: true }], { showShadow: false }),
+    `<small class="co-note">Subject to inspection and offer acceptance. Applied credit reduces the remaining balance.</small>`]
+    : [saved ? TU.info(`Saved trade-in offer available &middot; ${saved}. Edit to review it and apply it to this booking.`, { state: "brand" }) : "", coIntro("No trade-in credit applied to this booking.")] });
   return pay + receipt + trade;
 }
 
@@ -834,11 +832,30 @@ function coModal(t, o, co, tot) {
     ${TU.dropdown({ id: "co-plate", label: "Number plate", options: ["Standard"], value: "Standard", attrs: "disabled" })}${btns(cancel, apply("rego-apply"))}` });
   if (co.modal === "vas") return TU.modal({ title: "CARS24 add-ons store", closeAttrs: x, body: `<p>Selected services are included in the order total.</p>
     <div class="tu-list">${SA_VAS.map(([n, v], i) => TU.checkbox(n, { checked: (co.draft || []).includes(i), value: money(v), attrs: `data-co-draft="${i}"` })).join("")}</div>${btns(cancel, apply("vas-apply"))}` });
+  if (co.modal === "trade") return coTradeForm(t, co, x, cancel);
   if (co.modal === "price") return TU.modal({ title: "Pricing adjustment", closeAttrs: x, body: `<p>Record a discount already agreed for this booking.</p>
     ${TU.textInput({ label: `Discount amount (${CO_TRADE.unit})`, id: "co-disc", value: co.discDraft || "", placeholder: "0", hint: `Up to ${money(SA_RULES.discountLimit)} without the hub manager&rsquo;s approval.`, error: co.err === "disc" ? "Enter a discount within the order total." : "", attrs: `data-co-in="discDraft" inputmode="numeric"` })}
     ${TU.textInput({ label: "Reason", id: "co-why", value: co.reasonDraft || "", placeholder: "Enter the agreed reason", error: co.err === "why" ? "Enter a reason for the adjustment." : "", attrs: `data-co-in="reasonDraft"` })}
     ${btns(TU.link("Remove adjustment", { attrs: `data-co-act="disc-x"` }), apply("disc-apply", "Apply adjustment"))}` });
   return "";
+}
+
+// Edit trade-in details, a Modal: opted Yes or No, then (Yes) the PPSR document in Australia, the car and its value.
+// It edits a copy (co.td); Save checks the required fields and applies the credit. Use sample details fills a car
+function coTradeForm(t, co, x, cancel) {
+  const d = co.td || {}, au = CTX.market === "au", bad = co.tdErr || [], yes = d.opted === "Yes";
+  const txt = (k, label, req, extra = {}) => TU.textInput({ label, id: `co-td-${k}`, value: d[k] || "", required: req, error: bad.includes(k) ? `Enter the ${label.replace(/ \(.*\)$/, "").toLowerCase()}.` : "", attrs: `data-co-in="td.${k}"${extra.num ? ` inputmode="numeric"` : ""}`, ...(extra.ph ? { placeholder: extra.ph } : {}) });
+  const yn = (k, label) => TU.dropdown({ id: `co-td-${k}`, label, options: ["Yes", "No"], value: d[k] || "", placeholder: "Select", required: true, error: bad.includes(k) ? "Choose Yes or No." : "", attrs: `data-co-in="td.${k}"` });
+  const fields = yes ? [
+    au ? TU.fileUploadCard({ title: "PPSR document (optional)", badge: TU.badge("Pending", { variant: "neutral" }), uploaded: d.ppsr, previewLabel: "PDF", accept: ".pdf", buttonAttrs: `data-co-act="td-ppsr"`,
+      description: d.ppsr ? "ppsr-certificate.pdf &middot; 180 KB" : "Select a PDF to save with the trade-in details. Leave empty to keep the existing document.", cta: d.ppsr ? TU.link("Remove", { attrs: `data-co-act="td-ppsr-x"` }) : "" }) : "",
+    txt("vin", "VIN", false), txt("value", `Trade-in value (${CO_TRADE.unit})`, false, { num: 1 }), txt("rego", "Registration number", true),
+    TU.dropdown({ id: "co-td-state", label: au ? "Registration state" : "Registration emirate", options: CO_STATES, value: d.state || "", placeholder: "Select", required: true, error: bad.includes("state") ? "Choose the registration " + (au ? "state." : "emirate.") : "", attrs: `data-co-in="td.state"` }),
+    txt("make", "Make", true), txt("year", "Build year", true, { num: 1 }), txt("model", "Model", true), txt("variant", "Variant", false), txt("km", "Odometer (km)", true, { num: 1 }),
+    yn("fin", "Pending finance"), yn("wo", "Written off")] : [];
+  return TU.modal({ title: "Edit trade-in details", sub: "Complete the form to continue.", size: "lg", closeAttrs: x, attrs: `data-part="trade-form"`,
+    body: `<div class="tu-mcard">${yn("opted", "Consumer opted Trade-In?")}${fields.join("")}</div>`,
+    foot: `${yes ? TU.link("Use sample details", { attrs: `data-co-act="td-sample"` }) : ""}<span class="sp"></span>${cancel}${TU.button("Save", { variant: "primary", size: "medium", attrs: `data-co-act="trade-save"` })}` });
 }
 
 // the checkout's footer, a BottomActionBar on every step: the order total (the remaining balance from Payment on) with

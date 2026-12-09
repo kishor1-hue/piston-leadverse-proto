@@ -856,7 +856,9 @@ const CO_REFURB = ["AC", "Brake/Accel", "Electrical", "Engine", "Exteriors", "In
 // delivered, and the trade-in value a saved offer prefills
 const CO_STATES = marketTable(["Dubai", "Abu Dhabi", "Sharjah", "Ajman", "Ras Al Khaimah", "Fujairah", "Umm Al Quwain"], { au: ["QLD", "NSW", "VIC", "ACT", "SA", "WA", "TAS", "NT"] });
 const CO_AVAIL = { hub: "23&ndash;27 Nov", home: "25&ndash;27 Nov" };
-const CO_TRADE = marketTable({ value: 15000, unit: "AED" }, { au: { value: 4500, unit: "AUD" } });
+// the trade-in form's sample car (Use sample details), and Australia's PPSR document; the UAE has no PPSR
+const CO_TRADE = marketTable({ value: 15000, unit: "AED", sample: { vin: "", value: "15000", rego: "P 48213", state: "Dubai", make: "Honda", year: "2016", model: "Accord", variant: "EX", km: "112000", fin: "No", wo: "No" } },
+  { au: { value: 4500, unit: "AUD", ppsr: true, sample: { vin: "", value: "4500", rego: "1HA6KD", state: "VIC", make: "Honda", year: "2016", model: "Accord", variant: "VTi", km: "98400", fin: "No", wo: "No" } } });
 
 // ---------------------------------------------------------------- finance pre-approval (P7f)
 // How the customer pays, set in the lead pane on the call and confirmed at TD type (P4). In-house finance and BYOF

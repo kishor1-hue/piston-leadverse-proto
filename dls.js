@@ -6,10 +6,10 @@
 const tui = (name, size = "base") => `<i class="tui tui-${name} icon-${size}" aria-hidden="true"></i>`;
 
 const TU = {
-  // SectionCard, display card (framed) or plain. The badge sits right of the title, Badge subtle xs
-  sectionCard({ title, subtitle, badge, items = [], framed = true, attrs = "" }) {
+  // SectionCard, display card (framed) or plain. The badge sits right of the title, Badge subtle xs; or an action (right)
+  sectionCard({ title, subtitle, badge, right = "", items = [], framed = true, attrs = "" }) {
     return `<section class="tu-sec${framed ? " framed" : ""}"${attrs ? " " + attrs : ""}>
-      <div class="hd"><div class="tx"><h4>${title}</h4>${subtitle ? `<p>${subtitle}</p>` : ""}</div>${badge ? TU.badge(badge.label, { variant: badge.variant, attrs: badge.attrs }) : ""}</div>
+      <div class="hd"><div class="tx"><h4>${title}</h4>${subtitle ? `<p>${subtitle}</p>` : ""}</div>${badge ? TU.badge(badge.label, { variant: badge.variant, attrs: badge.attrs }) : ""}${right}</div>
       <div class="grid">${items.join("")}</div></section>`;
   },
   // DataTable (@cspl/table). columns: [{ key, label, align, isBadge, subTextKey }]; rows: plain objects, a badge cell
@@ -52,9 +52,9 @@ const TU = {
   },
   // Dropdown, size medium, as a native select so the screen's change handlers keep working. options: labels, or
   // [value, label] pairs. placeholder shows until a value is picked; required puts FieldLabel's red asterisk on the label
-  dropdown({ id, label, options, value, placeholder, required, attrs = "" }) {
+  dropdown({ id, label, options, value, placeholder, required, hint = "", error = "", attrs = "" }) {
     const opt = (o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${v}"${v === value ? " selected" : ""}>${l}</option>`; };
-    return `<div class="tu-dd"><label for="${id}">${label}${required ? `<span class="rq">*</span>` : ""}</label><div class="trig"><select id="${id}"${placeholder && !value ? ` class="ph"` : ""}${attrs ? " " + attrs : ""}>${placeholder ? `<option value="" disabled${value ? "" : " selected"}>${placeholder}</option>` : ""}${options.map(opt).join("")}</select>${tui("chevron-down-small-outline")}</div></div>`;
+    return `<div class="tu-dd${error ? " err" : ""}"><label for="${id}">${label}${required ? `<span class="rq">*</span>` : ""}</label><div class="trig"><select id="${id}"${placeholder && !value ? ` class="ph"` : ""}${attrs ? " " + attrs : ""}>${placeholder ? `<option value="" disabled${value ? "" : " selected"}>${placeholder}</option>` : ""}${options.map(opt).join("")}</select>${tui("chevron-down-small-outline")}</div>${hint || error ? `<small class="hl">${error || hint}</small>` : ""}</div>`;
   },
   // LinkButton, tone brand, size sm
   link(text, { icon, attrs = "" } = {}) {
@@ -150,11 +150,12 @@ const TU = {
   info(text, { state = "general", icon = "info-outline", cta = "", attrs = "" } = {}) {
     return `<div class="tu-info ${state}"${attrs ? " " + attrs : ""}>${tui(icon, "base")}<div class="tx"><p>${text}</p>${cta}</div></div>`;
   },
-  // Modal: the dimmed backdrop, then the card with its title bar (title, close) and the slate body. It covers the
-  // screen it is drawn in; closeAttrs go on the close button and the backdrop
-  modal({ title, body, closeAttrs = "", attrs = "" }) {
-    return `<div class="dls tu-modal" role="dialog" aria-modal="true" aria-label="${title}"${attrs ? " " + attrs : ""}><div class="bk"${closeAttrs ? " " + closeAttrs : ""}></div>
-      <div class="ct"><div class="hd"><h5>${title}</h5><button type="button" class="x" aria-label="Close"${closeAttrs ? " " + closeAttrs : ""}>${tui("cross-large-outline", "lg")}</button></div><div class="bdy">${body}</div></div></div>`;
+  // Modal: the dimmed backdrop, then the card with its title bar (title, the line under it, close), the slate body,
+  // which scrolls when long, and an optional footer for the actions. It covers the screen it is drawn in; closeAttrs
+  // go on the close button and the backdrop. size "lg" is the wider card, for a form
+  modal({ title, sub = "", body, foot = "", size = "", closeAttrs = "", attrs = "" }) {
+    return `<div class="dls tu-modal${size ? " " + size : ""}" role="dialog" aria-modal="true" aria-label="${title}"${attrs ? " " + attrs : ""}><div class="bk"${closeAttrs ? " " + closeAttrs : ""}></div>
+      <div class="ct"><div class="hd"><div class="tx"><h5>${title}</h5>${sub ? `<p>${sub}</p>` : ""}</div><button type="button" class="x" aria-label="Close"${closeAttrs ? " " + closeAttrs : ""}>${tui("cross-large-outline", "lg")}</button></div><div class="bdy">${body}</div>${foot ? `<div class="ft">${foot}</div>` : ""}</div></div>`;
   },
   // DateSlot, desktop-compact: a row of days, the day over the date; TimeSlot, desktop-compact: a grid of times.
   // items: [{ value, label, sub, disabled }]; the picked one in the brand tone

@@ -304,7 +304,8 @@
 .dls .rq{margin-left:2px; color:var(--tu-red-500);}
 .tu-ti .hl, .tu-dd .hl{font-size:13px; line-height:1.36; color:var(--tu-text-secondary);}
 .tu-ti.err input, .tu-ti.err input:focus{border-color:var(--tu-red-500);}
-.tu-ti.err .hl{color:var(--tu-red-500);}
+.tu-ti.err .hl, .tu-dd.err .hl{color:var(--tu-red-500);}
+.tu-dd.err select, .tu-dd.err select:focus{border-color:var(--tu-red-500);}
 .tu-dd select.ph{color:var(--tu-text-tertiary);}
 .tu-dd select option{color:var(--tu-text-primary);}
 .tu-row2{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;}
@@ -483,12 +484,19 @@
 .tu-ti textarea{height:auto; min-height:96px;}
 .tu-modal{position:absolute; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;}
 .tu-modal .bk{position:absolute; inset:0; background:#0A0A0A; opacity:.6;}
-.tu-modal .ct{position:relative; width:480px; max-width:calc(100% - 48px); border-radius:16px; overflow:hidden; background:var(--tu-surface); box-shadow:0 24px 48px -12px rgba(16,24,40,.3);}
+.tu-modal .ct{position:relative; display:flex; flex-direction:column; width:480px; max-width:calc(100% - 48px); max-height:calc(100% - 48px); border-radius:16px; overflow:hidden; background:var(--tu-surface); box-shadow:0 24px 48px -12px rgba(16,24,40,.3);}
 .tu-modal .hd{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:16px 24px; border-bottom:1px solid var(--tu-border-tertiary);}
 .tu-modal .hd h5{margin:0; font-size:20px; line-height:1.3; font-weight:600; color:var(--tu-text-primary);}
+.tu-modal .hd .tx{display:flex; flex-direction:column; gap:4px; min-width:0;}
+.tu-modal .hd .tx p{margin:0; font-size:15px; line-height:1.36; color:var(--tu-text-secondary);}
+.tu-modal.lg .ct{width:640px;}
 .tu-modal .x{display:inline-flex; border:none; background:none; padding:0; cursor:pointer; color:var(--tu-text-primary);}
-.tu-modal .bdy{display:flex; flex-direction:column; gap:16px; padding:16px 24px 20px; background:var(--tu-surface-subtle); font-size:15px; line-height:1.4; color:var(--tu-text-primary);}
+.tu-modal .bdy{flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:16px; padding:16px 24px 20px; background:var(--tu-surface-subtle); font-size:15px; line-height:1.4; color:var(--tu-text-primary);}
 .tu-modal .bdy p{margin:0;}
+.tu-modal .ft{display:flex; align-items:center; gap:10px; padding:12px 24px; border-top:1px solid var(--tu-border-tertiary); background:var(--tu-surface);}
+.tu-modal .ft .sp{flex:1;}
+/* a white card inside a modal's slate body, for a form */
+.tu-mcard{display:flex; flex-direction:column; gap:20px; padding:20px; border-radius:16px; background:var(--tu-surface);}
 
 /* RadioButton (@cspl/radio-button), md, default: a 20px ring, checked filled in the brand tone with the white dot */
 .tu-radios{display:flex; flex-direction:column; gap:10px;}

@@ -508,6 +508,7 @@ function mountSaTask(root) {
       c.modal = d.coModal; c.err = "";
       if (d.coModal === "vas") c.draft = [...c.vas];
       if (d.coModal === "price") { c.discDraft = c.disc ? String(c.disc) : ""; c.reasonDraft = c.reason; }
+      if (d.coModal === "trade") { c.td = { ...c.ti, value: c.tradeValue, opted: c.trade ? "Yes" : coOffer(t) ? "Yes" : "" }; c.tdErr = []; if (!c.trade && coOffer(t)) Object.assign(c.td, CO_TRADE.sample, { ...c.ti }); }
       return;
     }
     if (d.coDraft) return toggle(c.draft, +d.coDraft);
@@ -519,7 +520,6 @@ function mountSaTask(root) {
         if (c.step === "addr" && c.delivery === "home" && !c.street.trim()) { c.err = "street"; return say("Enter the delivery address."); }
         if (c.step === "vas" && !c.vasOk) return say("Confirm VAS with the customer to continue.");
         if (c.step === "pay" && !c.mode) return say("Choose a payment mode to continue.");
-        if (c.step === "pay" && c.trade && !(+String(c.tradeValue).replace(/\D/g, "") > 0)) { c.err = "trade"; return say("Enter the trade-in value, or untick the trade-in."); }
         if (c.step === "details") { c.reviewed = true; return say("Booking details saved. The customer summary is up to date."); }
         const list = coSteps(c), next = list[list.findIndex(([k]) => k === c.step) + 1][0];
         if (next === "done") order(st.coOrder).booked = true;
@@ -532,10 +532,22 @@ function mountSaTask(root) {
       case "sms": case "email": c[d.coAct] = true; return say(`${d.coAct === "sms" ? "SMS" : "Email"} sent to ${first(t)} with the payment details.`);
       case "receipt": c.receipt = true; return say("Receipt saved. FinOps will verify the payment.");
       case "receipt-x": c.receipt = false; return;
-      case "trade": c.trade = !c.trade; return;
+      case "td-sample": Object.assign(c.td, CO_TRADE.sample); c.tdErr = []; return;
+      case "td-ppsr": c.td.ppsr = true; return say("PPSR document attached. It saves with the trade-in details.");
+      case "td-ppsr-x": c.td.ppsr = false; return;
+      case "trade-save": {
+        const td = c.td, need = td.opted === "Yes" ? ["rego", "state", "make", "year", "model", "km", "fin", "wo"] : ["opted"];
+        c.tdErr = (td.opted ? need : ["opted"]).filter(k => !String(td[k] || "").trim());
+        if (c.tdErr.length) return say(c.tdErr.includes("opted") ? "Choose whether the customer opted for a trade-in." : "Complete the required trade-in details.");
+        c.modal = "";
+        if (td.opted === "No") { c.trade = false; c.tradeValue = ""; return say("No trade-in on this booking."); }
+        const { opted, value, ...ti } = td;
+        c.trade = true; c.ti = ti; c.tradeValue = value || "";
+        return say(+String(value || "").replace(/\D/g, "") ? "Trade-in saved. The credit is applied to the remaining balance." : "Trade-in saved. Add its value to apply the credit.");
+      }
       case "pre-send": c.preSent = true; return;
       case "pre-run": c.preRun = true; return;
-      case "modal-x": c.modal = ""; c.err = ""; return;
+      case "modal-x": c.modal = ""; c.err = ""; c.tdErr = []; return;
       case "rego-apply": { const s = root.querySelector("#co-rego"); if (s) c.rego = +s.value; c.modal = ""; return say("Registration period updated across the booking."); }
       case "vas-apply": c.vas = [...c.draft].sort((a, b) => a - b); c.modal = ""; return;
       case "disc-x": c.disc = 0; c.reason = ""; c.modal = ""; c.err = ""; return say("Pricing adjustment removed.");
@@ -550,22 +562,15 @@ function mountSaTask(root) {
   }
   const c0 = co();
   if (!c0 || VS.step !== "N2") return;
-  // typing only updates the state, so a click right after still lands. A select redraws; the trade-in value updates its
-  // credit and the footer's balance in place, then redraws when the field is left. Typing clears the field's error
+  // typing only updates the state, so a click right after still lands. A select redraws, but the trade-in form's own
+  // selects (other than Opted) only keep their value, so the modal keeps its scroll. Typing clears the field's error.
+  // td.* keys write into the trade-in form's copy
   root.querySelectorAll("[data-co-in]").forEach(inp => {
-    const k = inp.dataset.coIn;
-    if (inp.tagName === "SELECT") return inp.addEventListener("change", () => { c0[k] = inp.value; redraw(); });
-    inp.addEventListener("input", () => {
-      c0[k] = inp.value;
-      if (k === "tradeValue") {
-        const tot = coTotals(t, order(st.coOrder), c0), cr = root.querySelector("[data-co-credit]"), pr = root.querySelector("[data-bab-price]");
-        if (cr) cr.textContent = money(tot.credit);
-        if (pr) pr.textContent = money(tot.balance);
-      }
-      const ti = inp.closest(".tu-ti");
-      if (ti && ti.classList.contains("err")) { ti.classList.remove("err"); const hl = ti.querySelector(".hl"); if (hl) { if (hl.dataset.tiHint) hl.textContent = hl.dataset.tiHint; else hl.remove(); } c0.err = ""; }
-    });
-    if (k === "tradeValue") inp.addEventListener("change", redraw);
+    const k = inp.dataset.coIn, td = k.startsWith("td."), key = td ? k.slice(3) : k;
+    const set = (v) => { if (td) { c0.td[key] = v; c0.tdErr = (c0.tdErr || []).filter(x => x !== key); } else c0[key] = v; };
+    const clearErr = (box) => { if (box && box.classList.contains("err")) { box.classList.remove("err"); const hl = box.querySelector(".hl"); if (hl) { if (hl.dataset.tiHint) hl.textContent = hl.dataset.tiHint; else hl.remove(); } if (!td) c0.err = ""; } };
+    if (inp.tagName === "SELECT") return inp.addEventListener("change", () => { set(inp.value); if (td && key !== "opted") { inp.classList.remove("ph"); clearErr(inp.closest(".tu-dd")); } else redraw(); });
+    inp.addEventListener("input", () => { set(inp.value); clearErr(inp.closest(".tu-ti")); });
   });
   // the stepper's reached steps open from the keyboard too
   root.querySelectorAll("[data-co-goto]").forEach(x => x.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); x.click(); } }));
@@ -912,7 +917,7 @@ function renderChanges() {
         <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Payment &rarr; Pre-approval &rarr; Booked &rarr; Order review, with a payment summary column and a breakup accordion</span><span class="k">After</span><span class="seq"><em>Address</em> &rarr; <em>VAS</em> &rarr; <em>Payment</em> (and the trade-in) &rarr; <em>Pre-approval</em> (In-house finance only) &rarr; <em>Booking complete</em> &rarr; <em>Booking details</em>, with the total and View price breakdown in the footer</span></div>
         <p><b>One column, the total in the footer.</b> A numbered stepper (a step reached opens again), then the step's card with <em>Step n of 5</em>. The footer is a BottomActionBar on every step: the order total (the remaining balance from Payment on), <em>View price breakdown</em> (a Modal: every charge, the order total, the trade-in credit and the remaining balance), Previous and the step's button. What is missing shows in a Toast. Try ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
         <p><b>Address, then VAS.</b> The state and postcode (the emirate and area in the UAE), then Pickup or Home delivery as two RichRadioButtons with the location, the dates and the charge. Registration Details, whose period (3, 6 or 12 months) changes the government charges in Australia. VAS: the manufacturer warranty, the add-ons from the CARS24 add-ons store (a Modal) in a table, and <em>VAS confirmed with customer</em>, which turns Continue on.</p>
-        <p><b>Payment and the trade-in.</b> Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in is ticked here, prefilled from a saved offer, and its credit lowers the remaining balance as it is typed. In-house finance turns the button into <em>Continue to pre-approval</em>: the pre-approval is its own step before the booking.</p>
+        <p><b>Payment and the trade-in.</b> Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in card has an <em>Edit</em> link: <em>Edit trade-in details</em> opens in a Modal (Consumer opted Trade-In?, the PPSR document in Australia, VIN, value, registration, make, year, model, variant, odometer, pending finance, written off); saved, the card shows the car and the credit, which lowers the remaining balance. In-house finance turns the button into <em>Continue to pre-approval</em>: the pre-approval is its own step before the booking.</p>
         <p><b>Booking complete, then Booking details.</b> The customer sees Thank you, the booking reference, the car, the payment and its status, and What happens next. Booking details is for the SA: the pricing adjustment already agreed (the hub manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise refurbishment checklist. Hand off to delivery turns on once they are saved.</p></div>
       <div class="chg-card wide"><div class="q">&ldquo;In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value&rdquo;</div><h4>Add disposition on every visit screen, from the CMS form JSON</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">The disposition only at the end: N1 for a video TD, or Customer left in the footer menu</span><span class="k">After</span><span class="seq"><em>Add disposition</em> on every screen from check-in to the close &rarr; the <em>Test Drive Disposition</em> form: Checked-In and no TD done (&rarr; the reason), No Show or Attempting Rebook &rarr; <em>Save disposition</em></span></div>
