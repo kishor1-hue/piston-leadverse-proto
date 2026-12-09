@@ -552,6 +552,14 @@ function mountSaTask(root) {
         return say(`Car reserved. Booking ${o.id} is complete.`);
       }
       case "receipt-x": c.receipt = false; return;
+      // Australia's opted toggle: off opts out (no credit); on uses the saved details, or opens the form to fill them
+      case "trade-opt": {
+        if (c.trade) { c.trade = false; return say("Trade-in opted out. No credit on this booking."); }
+        if (c.ti && c.ti.rego) { c.trade = true; return say("Trade-in opted in. The credit is applied to the remaining balance."); }
+        c.modal = "trade"; c.td = { ...c.ti, value: c.tradeValue, opted: "Yes" }; c.tdErr = [];
+        if (coOffer(t)) Object.assign(c.td, CO_TRADE.sample);
+        return;
+      }
       case "td-sample": Object.assign(c.td, CO_TRADE.sample); c.tdErr = []; return;
       case "td-ppsr": c.td.ppsr = true; return say("PPSR document attached. It saves with the trade-in details.");
       case "td-ppsr-x": c.td.ppsr = false; return;

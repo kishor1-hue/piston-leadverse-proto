@@ -128,6 +128,10 @@ const TU = {
   modeCard({ group, value, title, sub, icon, selected, ribbon = "", foot = "", attrs = "" }) {
     return `<button type="button" class="tu-mode${selected ? " on" : ""}${ribbon ? " rib" : ""}" role="radio" aria-checked="${!!selected}" data-choice="${group}" data-value="${value}"${attrs ? " " + attrs : ""}>${ribbon ? `<span class="rb">${ribbon}</span>` : ""}<span class="mn"><span class="ic">${tui(icon, "2xl")}</span><span class="tx"><b>${title}</b><small>${sub}</small></span></span>${foot ? `<span class="ft">${foot}</span>` : ""}<span class="ck">${tui("check-outline", "sm")}</span></button>`;
   },
+  // Toggle (switch): the label, then the track with its knob; on in the brand tone
+  toggle({ label = "", on, attrs = "" }) {
+    return `<button type="button" class="tu-tog${on ? " on" : ""}" role="switch" aria-checked="${!!on}"${attrs ? " " + attrs : ""}>${label ? `<span>${label}</span>` : ""}<span class="tr"><span class="kn"></span></span></button>`;
+  },
   // NoDataFound, presentation desktop-compact
   noData({ title, sub = "", cta = "" }) {
     return `<div class="tu-nodata">${tui("info-outline", "2xl")}<b>${title}</b>${sub ? `<small>${sub}</small>` : ""}${cta}</div>`;

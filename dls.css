@@ -361,6 +361,11 @@
 .tu-mode .ck{display:none; position:absolute; top:0; right:0; width:40px; height:40px; background:var(--tu-brand); clip-path:polygon(0 0, 100% 0, 100% 100%); color:#fff;}
 .tu-mode .ck .tui{position:absolute; top:5px; right:5px;}
 .tu-mode.on .ck{display:block;}
+.tu-tog{display:inline-flex; align-items:center; gap:8px; padding:0; border:none; background:none; font-family:inherit; font-size:13px; color:var(--tu-text-secondary); cursor:pointer;}
+.tu-tog .tr{position:relative; width:36px; height:20px; border-radius:9999px; background:var(--tu-border-secondary); transition:background .15s;}
+.tu-tog .kn{position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:9999px; background:#fff; box-shadow:0 1px 2px rgba(10,10,10,.2); transition:left .15s;}
+.tu-tog.on .tr{background:var(--tu-brand);} .tu-tog.on .kn{left:18px;}
+.co-tradehd{display:inline-flex; align-items:center; gap:14px;}
 /* the reserve alert: an icon over the question */
 .co-alert{display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;}
 .co-alert .bd{display:flex; align-items:center; justify-content:center; width:48px; height:48px; border-radius:9999px; background:var(--tu-amber-50); color:var(--tu-amber-700);}

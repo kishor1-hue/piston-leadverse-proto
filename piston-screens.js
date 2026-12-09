@@ -772,7 +772,10 @@ function coPayment(t, o, co, tot) {
 // the trade-in, the last section of Payment: Edit opens Edit trade-in details in a Modal; saved, the car and the credit
 function coTrade(t, co, tot) {
   const saved = coOffer(t), ti = co.ti, au = CTX.market === "au";
-  const trade = TU.sectionCard({ title: "Trade-in", right: TU.link("Edit", { icon: "edit-outline", attrs: `data-co-modal="trade" data-part="trade-edit"` }), attrs: `data-part="trade"`, items: co.trade ? [
+  // Australia: a toggle for Consumer opted Trade-In (on is Yes, off is opted out); Edit shows while it is on
+  const edit = TU.link("Edit", { icon: "edit-outline", attrs: `data-co-modal="trade" data-part="trade-edit"` });
+  const right = au ? `<span class="co-tradehd">${TU.toggle({ label: "Opted", on: co.trade, attrs: `data-co-act="trade-opt" data-part="trade-opt"` })}${co.trade ? edit : ""}</span>` : edit;
+  const trade = TU.sectionCard({ title: "Trade-in", right, attrs: `data-part="trade"`, items: co.trade ? [
     TU.fetchedInfo({ items: [["Consumer opted Trade-In", "Yes"], ["Car", [ti.year, ti.make, ti.model, ti.variant].filter(Boolean).join(" ")], ["Registration", `${ti.rego} &middot; ${ti.state}`], ["Odometer", `${(+String(ti.km).replace(/\D/g, "") || 0).toLocaleString("en-AU")} km`],
       ["Pending finance", ti.fin], ["Written off", ti.wo], ...(ti.vin ? [["VIN", ti.vin]] : []), ...(au ? [["PPSR document", ti.ppsr ? "Uploaded &middot; Pending" : "Not uploaded"]] : [])], attrs: `data-part="trade-in"` }),
     TU.paymentDetails([{ label: "Trade-in credit", value: `<span data-co-credit>${money(tot.credit)}</span>`, highlight: true }], { showShadow: false }),

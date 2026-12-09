@@ -3877,7 +3877,7 @@ Send a payment link while the customer is still on the call.
 | Payment method | Single select | Yes | SA | Debit card, Credit card (the hub's card machine) or Online Bank Transfer (the account details, the order ID as the reference) |
 | Deposit amount | Money | Yes | Prefilled: 10% of the order total | At least 10% of the order total, in whole units; more is fine, less is refused |
 | Receipt | File | Yes | Customer, uploaded by the SA | The card machine's receipt or the transfer confirmation. PDF, JPEG or PNG, up to 10 MB. Pending FinOps verification |
-| Consumer opted Trade-In? | Single select | Yes, in the trade-in form | SA | Edit trade-in details, a Modal from the Trade-in card. No closes it with no credit |
+| Consumer opted Trade-In? | Toggle (Australia) / Single select | Yes, in the trade-in form | SA | Australia: a toggle on the Trade-in card, on is Yes, off opts out (no credit); turned on with no details, the form opens. Edit trade-in details, a Modal from the card. No closes it with no credit |
 | PPSR document | File (PDF) | No | Customer, uploaded by the SA | Australia. Pending; leave empty to keep the existing one |
 | Trade-in car | Text and selects | Opted Yes | Lead (a saved offer) or SA | VIN, value, registration number*, registration state* (emirate in the UAE), make*, build year*, model*, variant, odometer*, pending finance* and written off* (Yes or No) |
 | Trade-in value | Money | No | SA | The credit lowers the remaining balance; subject to inspection |
