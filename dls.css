@@ -364,11 +364,68 @@
 .tu-success b{font-size:19px; font-weight:600; color:var(--tu-text-primary);}
 .tu-success small{font-size:13px; color:var(--tu-text-secondary);}
 
+/* Accordion (@cspl/accordion): the header row opens the content; the chevron turns */
+.tu-acc{border:1px solid var(--tu-border-tertiary); border-radius:12px; background:var(--tu-surface); overflow:hidden;}
+.tu-acc > .hd{display:flex; align-items:center; gap:10px; width:100%; padding:12px; border:none; background:none; cursor:pointer; text-align:left; font:inherit; color:var(--tu-text-primary);}
+.tu-acc > .hd:hover{background:var(--tu-surface-subtle);}
+.tu-acc .li{display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:8px; flex:none; background:var(--tu-brand-50); color:var(--tu-brand);}
+.tu-acc .hd .tx{display:flex; flex-direction:column; gap:2px; flex:1; min-width:0;}
+.tu-acc .hd .tx b{font-size:14px; line-height:20px; font-weight:600;}
+.tu-acc .hd .tx small{font-size:12px; line-height:16px; color:var(--tu-text-secondary);}
+.tu-acc .cv{display:inline-flex; color:var(--tu-text-secondary); transition:transform .15s;}
+.tu-acc.open .cv{transform:rotate(180deg);}
+.tu-acc > .bd{display:flex; flex-direction:column; gap:8px; padding:12px; border-top:.5px solid var(--tu-border-tertiary);}
+.tu-acc .tu-pay{padding:0; border:none;}
+/* VerticalStepper (@cspl/vertical-stepper): a marker and a line per step */
+.tu-vstep{display:flex; flex-direction:column; margin:0; padding:0; list-style:none;}
+.tu-vstep li{display:flex; gap:12px; position:relative; padding-bottom:16px;}
+.tu-vstep li:last-child{padding-bottom:0;}
+.tu-vstep li:not(:last-child)::before{content:""; position:absolute; left:13px; top:30px; bottom:2px; width:2px; background:var(--tu-brand-200);}
+.tu-vstep .mk{display:flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:9999px; flex:none; background:var(--tu-brand-50); color:var(--tu-brand); font-size:13px; font-weight:600;}
+.tu-vstep li.active .mk{background:var(--tu-brand); color:#fff; box-shadow:0 0 0 4px var(--tu-brand-100);}
+.tu-vstep li.completed .mk{background:var(--tu-green-600); color:#fff;}
+.tu-vstep .tx{display:flex; flex-direction:column; gap:2px; padding-top:4px; min-width:0;}
+.tu-vstep .tx b{font-size:14px; line-height:20px; font-weight:600; color:var(--tu-text-primary);}
+.tu-vstep .tx small{font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
+/* PaymentDetails rows the screen marks: a sub-row, and a row the current step changed */
+.tu-pay .it.sub{padding-left:12px; font-size:12px; color:var(--tu-neutral-500);}
+.tu-pay .it.sub .v{font-weight:400; color:var(--tu-text-secondary);}
+.tu-pay .it.now{margin:0 -6px; padding:3px 6px; border-radius:6px; background:var(--tu-brand-50); color:var(--tu-text-primary);}
+[data-co-breakup] .it > span:first-child{white-space:normal;}
+
 /* the SA task's layouts: the checkout's steps beside the order summary */
-.sa-co{display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:16px; align-items:start;}
+.sa-co{display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start;}
+.sa-co.full{grid-template-columns:minmax(0,1fr);}
 .sa-pane{display:flex; flex-direction:column; gap:14px;}
 .sa-pane[hidden]{display:none !important;}
 .sa-k{font-size:13px; font-weight:600; color:var(--tu-text-primary);}
+/* the checkout's step card: small headings, blocks, the send row, the payment summary's total and deposit */
+.co-blk{display:flex; flex-direction:column; gap:12px; padding:16px; border-radius:12px; border:1px solid var(--tu-border-tertiary); background:var(--tu-surface);}
+.co-blk + .co-blk{margin-top:2px;}
+.co-h{display:flex; align-items:center; gap:10px;}
+.co-h .n{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:9999px; flex:none; background:var(--tu-brand-50); color:var(--tu-brand); font-size:13px; font-weight:600;}
+.co-h .tx{display:flex; flex-direction:column; gap:1px; flex:1; min-width:0;}
+.co-h .tx b{font-size:15px; line-height:20px; font-weight:600; color:var(--tu-text-primary);}
+.co-h .tx small{font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
+.co-lbl{font-size:13px; font-weight:600; color:var(--tu-text-secondary); margin-bottom:-4px;}
+.co-send{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:12px; border-radius:10px; background:var(--tu-brand-25);}
+.co-send .tx{display:flex; flex-direction:column; gap:2px; flex:1; min-width:180px;}
+.co-send .tx b{font-size:14px; font-weight:600; color:var(--tu-text-primary);}
+.co-send .tx small{font-size:12px; color:var(--tu-text-secondary);}
+.co-why{font-size:12px; color:var(--tu-text-secondary);}
+.co-nav{flex-wrap:wrap; row-gap:10px;}
+.co-blk .tu-coupons{display:flex; flex-direction:column; gap:10px;}
+.co-blk .tu-coupon .ft{flex-wrap:wrap; gap:4px 20px;}
+.co-blk .tu-coupon .ft > :last-child:not(span){margin-left:auto; white-space:nowrap;}
+.co-thanks{display:flex; flex-direction:column; gap:14px;}
+.co-2{display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start;}
+.co-tot{display:flex; flex-direction:column; gap:2px;}
+.co-tot span{font-size:12px; font-weight:500; color:var(--tu-text-secondary);}
+.co-tot b{font-size:24px; line-height:30px; font-weight:600; color:var(--tu-text-primary); font-variant-numeric:tabular-nums;}
+.co-tot small{font-size:12px; line-height:16px; color:var(--tu-text-secondary);}
+.co-dep{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:13px; color:var(--tu-text-primary);}
+.co-bk-note{display:flex; align-items:center; gap:6px; font-size:11px; color:var(--tu-text-secondary);}
+.co-bk-note i{width:10px; height:10px; border-radius:3px; background:var(--tu-brand-50); border:1px solid var(--tu-brand-200);}
 /* BYOF at the checkout: the deposit on the brand tint, then the loan questions */
 .byof{display:flex; flex-direction:column; gap:16px; padding-top:4px; border-top:1px solid var(--tu-border-tertiary);}
 .byof-dep{display:flex; flex-direction:column; gap:10px; padding:16px; border-radius:16px; background:var(--tu-brand-50);}

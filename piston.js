@@ -475,7 +475,7 @@ function mountSaTask(root) {
   const redraw = redrawStage;
   const toggle = (list, v) => { const i = list.indexOf(v); if (i < 0) list.push(v); else list.splice(i, 1); };
   root.addEventListener("click", (e) => {
-    const el = e.target.closest("[data-tab], [data-choice], [data-sa-dl], [data-sa-dlcheck], [data-sa-keep], [data-sa-add], [data-sa-check], [data-sa-next], [data-co-act], [data-co-vas], [data-co-promise], [data-co-coupon], [data-byof]");
+    const el = e.target.closest("[data-tab], [data-choice], [data-sa-dl], [data-sa-dlcheck], [data-sa-keep], [data-sa-add], [data-sa-check], [data-sa-next], [data-co-act], [data-co-vas], [data-co-promise], [data-co-coupon], [data-co-via], [data-byof]");
     if (!el || el.disabled) return;
     e.preventDefault();
     const d = el.dataset, c = co();
@@ -484,7 +484,12 @@ function mountSaTask(root) {
       if (g === "t1") st.tab = d.tab; else if (g === "t3") st.cars = d.tab; else if (g === "pre" && c) c.pre = d.tab;
     } else if (d.choice) {
       if (d.choice.startsWith("disp:")) order(d.choice.slice(5)).disp = d.value;
-      else if (c) c[{ "co-delivery": "delivery", "co-pay": "pay", "co-method": "method" }[d.choice]] = d.value;
+      else if (c) {
+        const k = { "co-delivery": "delivery", "co-pay": "pay", "co-method": "method" }[d.choice];
+        // another deposit method: the request goes out again, and an unpaid Stripe link is dropped
+        if (k === "method" && c.method !== d.value) { c.sent = false; if (c.stripe !== "paid") c.stripe = "idle"; }
+        c[k] = d.value;
+      }
     } else if (d.saDl) st.dl[+d.saDl] = true;
     else if (d.saDlcheck) st.checks[+d.saDlcheck] = !st.checks[+d.saDlcheck];
     else if (d.saKeep) { const o = order(d.saKeep); o.off = !o.off; }
@@ -496,26 +501,32 @@ function mountSaTask(root) {
     else if (d.saNext) { const o = order(d.saNext); o.step = Math.min(3, o.step + 1); }
     else if (d.coVas && c) toggle(c.vas, +d.coVas);
     else if (d.coPromise && c) toggle(c.promise, +d.coPromise);
-    else if (d.coCoupon && c) c.coupon = d.coCoupon;
+    else if (d.coCoupon !== undefined && c) c.coupon = d.coCoupon || null;
+    else if (d.coVia && c) toggle(c.via, d.coVia);
     else if (d.byof && c) { const b = byofOf(c); if (d.byof === "how") b.how = d.v; else if (d.byof === "callback") b.callback = true; }
     else if (d.coAct && c) {
-      const fin = c.pay === "fin";
+      // Payment's Confirm the booking books the car; after that the checkout can't go back past the thank-you. The
+      // breakup closes on every step change, so the customer sees it only when they ask
       if (d.coAct === "next") {
-        c.step = c.step === 4 && !fin ? 6 : c.step + 1;
-        if (c.step === 7) { c.confirmed = true; order(st.coOrder).booked = true; }
-      } else if (d.coAct === "back") c.step = c.step === 6 && !fin ? 4 : Math.max(0, c.step - 1);
+        if (c.step === 2) { c.confirmed = true; order(st.coOrder).booked = true; }
+        c.step = Math.min(SA_CO.length - 1, c.step + 1); c.bk = false;
+      } else if (d.coAct === "back") { c.step = Math.max(c.confirmed ? 3 : 0, c.step - 1); c.bk = false; }
+      else if (d.coAct === "bk") c.bk = !c.bk;
+      else if (d.coAct === "send") { c.sent = true; if (c.method === "stripe" && c.stripe !== "paid") c.stripe = "sent"; }
       else if (d.coAct === "pre-send") c.preSent = true;
-      else if (d.coAct === "pre-run") c.preRun = true;
       else if (d.coAct === "receipt") c.receipt = true;
-      else if (d.coAct === "stripe-send") c.stripe = "sent";
       else if (d.coAct === "stripe-paid") c.stripe = "paid";
+      else if (d.coAct === "summary-send") c.summarySent = true;
+      else if (d.coAct === "review") c.reviewed = true;
     }
     redraw();
   });
   // the extra discount and its reason are typed; the summary follows on change
   const disc = root.querySelector("[data-co-disc]"), reason = root.querySelector("#co-reason");
   if (disc) disc.addEventListener("change", () => { const c = co(); if (c) { c.disc = disc.value; redraw(); } });
-  if (reason) reason.addEventListener("change", () => { const c = co(); if (c) c.reason = reason.value; });
+  if (reason) reason.addEventListener("change", () => { const c = co(); if (c) { c.reason = reason.value; redraw(); } });
+  const other = root.querySelector("[data-co-other]");
+  if (other) other.addEventListener("input", () => { const c = co(); if (c) c.other = other.value; });
   // BYOF: the lender redraws (Other and the nudge follow it); typing only updates the state, the deposit's error and
   // slider, and Continue, in place, so a click right after still lands; letting go of the slider redraws
   const c0 = co();
@@ -526,7 +537,7 @@ function mountSaTask(root) {
     const ti = root.querySelector("#byof-dep").closest(".tu-ti"), hl = ti.querySelector(".hl");
     ti.classList.toggle("err", !!err);
     if (err && !hl) ti.insertAdjacentHTML("beforeend", `<small class="hl">${err}</small>`); else if (hl) { if (err) hl.textContent = err; else hl.remove(); }
-    if (next) next.disabled = !byofOk(c, max);
+    if (next) next.disabled = !byofOk(c, max) || !(c.receipt || c.stripe === "paid");
   };
   const lender = root.querySelector("[data-byof-lender]");
   if (lender) lender.addEventListener("change", () => { byofOf(co()).lender = lender.value; redraw(); });
@@ -884,6 +895,12 @@ function renderChanges() {
     <h1 class="doc-h">What changed after review</h1>
     <p class="doc-sub">Notes on the PISTON board, how the calling team works, the Leadverse TD Journey design file, Australia, and the latest walk through the ground journey. Here is what each one does to the journey and to the screens.</p>
     <div class="chg-cards">
+      <div class="chg-card wide"><div class="q">&ldquo;Feedback from users on the checkout: one consistent payment breakup CTA on every screen, updated with what each screen adds, and the breakdown not shown until asked. Discounts out of the flow, after payment. Payment and deposit on one screen. A thank-you with the car, the payment, the breakup and next steps. Then a stage for the discount and the sales promise, named so it doesn't tempt the customer to ask&rdquo;</div><h4>The checkout after user feedback: five steps, the breakup on request, the discount after the booking</h4>
+        <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Discount &rarr; Promise &rarr; Payment mode &rarr; Pre-approval &rarr; Deposit &rarr; Confirmed, with the price breakdown always open beside it</span><span class="k">After</span><span class="seq">Delivery &rarr; VAS &rarr; <em>Payment</em> (the mode, the request, the receipt) &rarr; <em>Booked</em> (the thank-you) &rarr; <em>Order review</em> (the discount, the sales promise)</span></div>
+        <p><b>The breakup, one control on every step.</b> The payment summary beside each step shows the total, what it includes so far and the deposit. The breakup itself sits behind a <em>Payment breakup</em> accordion (Turbo UI Accordion), closed until someone asks and closed again on Continue or Back. Inside, the rows the current step changed are highlighted: delivery, each VAS, the BYOF fee, the deposit, a discount. The thank-you carries the same accordion under Your payment. Try ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
+        <p><b>Payment, one card in two sections.</b> 1: the payment mode (Cash, In-house finance with its pre-approval, or BYOF with its questions), the deposit method (bank transfer or a Stripe link) and <em>Send to the customer</em> by SMS and Email. 2: for a bank transfer, the account, the reference and the amount to check, then the receipt; for a link, Stripe's status. Confirm the booking turns on once the deposit is paid.</p>
+        <p><b>The thank-you.</b> Across the whole width, for the customer: Thank you, the car (reserved), the payment (deposit, method, reference, time, balance), the breakup on request, and What happens next (Turbo UI VerticalStepper): the contract, the balance by payment mode, the RM's call to book the pick-up or delivery, the handover. <em>Send this summary</em> sends it by SMS and Email. No Back: the booking is confirmed.</p>
+        <p><b>Order review, the stage after.</b> Named for what the SA does, checking the order before the hand-off; nothing in the name says there is something to gain, and the badge reads SA view. It holds the discount (a coupon on the lead, or an amount with a reason; a manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise. A discount lowers the balance, never the deposit. Hand off to delivery turns on once the review is saved.</p></div>
       <div class="chg-card wide"><div class="q">&ldquo;In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value&rdquo;</div><h4>Add disposition on every visit screen, from the CMS form JSON</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">The disposition only at the end: N1 for a video TD, or Customer left in the footer menu</span><span class="k">After</span><span class="seq"><em>Add disposition</em> on every screen from check-in to the close &rarr; the <em>Test Drive Disposition</em> form: Checked-In and no TD done (&rarr; the reason), No Show or Attempting Rebook &rarr; <em>Save disposition</em></span></div>
         <p><b>Where.</b> Beside Details &amp; contacts in the lead pane (S1 to N7), in the content header of a video TD, and on the receptionist's Today row at check-in (a no-show or a rebook). Try it at ${stepLink("T2", "", { market: "au", track: "booked" })} or ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
@@ -924,7 +941,7 @@ function renderChanges() {
       <div class="chg-card wide"><div class="q">&ldquo;One lead can have two or three TDs. Check the customer in by the UUID, then the SA runs every TD in one task: Interest with Check-in as the first tab, the DL, today's orders or more cars, a section per order with a stepper, then a checkout per car. DLS components, little text. Call the role SA, sales associate&rdquo;</div><h4>The SA's task: one visit, every TD, one car's checkout at a time</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">Handshake &rarr; Consent &rarr; DL &rarr; Walkaround &rarr; Drive &rarr; End &rarr; Debrief &rarr; Token, one car after another</span><span class="k">After</span><span class="seq"><em>T1 Interest</em> &rarr; <em>T2 DL</em> &rarr; <em>T3 Cars</em> &rarr; <em>O1 Test drives, a section per order</em> &rarr; <em>N2 Checkout, one car</em></span></div>
         <p><b>Found by the check-in UUID.</b> Check-in gives the visit a UUID; the SA's task opens on the lead it belongs to, with every order the lead has today. A booking can carry two or three TDs; they all run in this one task.</p>
-        <p><b>Five pages.</b> Interest: tabs, Check-in first, then Today's TD, Finance, Wishlist, Trade-in, Coupons and Notes. DL: both sides, what was read off it and three checks, once for the visit. Cars: today's orders, or Discover more cars, where a car picked joins the visit as an order. Test drives: a section per order with a stepper (walkthrough, key handover, TD done, disposition, checkout); the key handover starts the TD, with the TD consent and the recording consent. Checkout: one car, a stepper inside (delivery, VAS, discount, sales promise, payment mode, the pre-approval for In-house finance, the deposit by bank transfer or Stripe, confirmed) and the order summary beside it. Another TD'd car is checked out the same way, from the test drives page.</p>
+        <p><b>Five pages.</b> Interest: tabs, Check-in first, then Today's TD, Finance, Wishlist, Trade-in, Coupons and Notes. DL: both sides, what was read off it and three checks, once for the visit. Cars: today's orders, or Discover more cars, where a car picked joins the visit as an order. Test drives: a section per order with a stepper (walkthrough, key handover, TD done, disposition, checkout); the key handover starts the TD, with the TD consent and the recording consent. Checkout: one car, a stepper inside (delivery, VAS, payment, booked, order review) and the payment summary beside it, its breakup closed until asked. Another TD'd car is checked out the same way, from the test drives page.</p>
         <p><b>Walk-in, the same.</b> No test drive booked today, so Today's TD is empty and Cars opens on Discover; each car picked is an order for now, and the Yardie preps it.</p>
         <p><b>On the DLS, little text.</b> Each page's action area is Turbo UI: NotchTabs, FetchedInfoCard, Coupon, FileUploadCard, Checkbox, SegmentTabs, CarContextCard, SectionCard, Stepper, ChoiceTile, AddressCard, PaymentTile and PaymentDetailsCard. The Leadverse shell (stage bar, lead pane, footer, CarGPT) stays.</p>
         ${links(stepLink("T1", "Interest", { track: "booked" }), stepLink("T2", "DL", { track: "booked" }), stepLink("T3", "Cars, walk-in", { track: "walkin" }), stepLink("O1", "Test drives", { track: "booked" }), stepLink("N2", "Checkout", { track: "booked" }), stepLink("N2", "Checkout, walk-in", { track: "walkin" }))}</div>
@@ -1043,7 +1060,7 @@ function renderChanges() {
         <tr><td><b>Customer</b></td><td class="seq">Not in the Console</td><td class="seq">Seat QR &rarr; Mobile, purpose and OTP &rarr; Existing order? &rarr; Yes: checked in, or No: your details &rarr; Token page, with the SA</td><td>A public page outside Leadverse, then a live token page with the same status as the TV.</td></tr>
         <tr><td><b>Yardie</b></td><td class="seq">Not in the Console</td><td class="seq">S2 Bring the booked car &rarr; O1 Prep and bring a walk-in's car</td><td>A new persona with a mobile task list. Each tap updates the TV and tells the SA.</td></tr>
         <tr><td><b>Everyone in the hub</b></td><td class="seq">Not in the Console</td><td class="seq">I2 Ground TV</td><td>Tokens with status, SA and car, moved only by staff actions.</td></tr>
-        <tr><td><b>SA</b></td><td class="seq">Conduct TD &rarr; Select VAS &rarr; Confirm VAS &rarr; Payment &rarr; Token paid</td><td class="seq">One task per visit: T1 Interest (Check-in tab first) &rarr; T2 DL &rarr; T3 Today's orders or Discover &rarr; O1 Test drives, a section per order &rarr; N2 Checkout, one car at a time &rarr; N3</td><td>The lead is found by the check-in UUID, with every TD of the day in the same task. The SA checks out each car: delivery, VAS, discount, sales promise, payment mode, pre-approval and the deposit. A walk-in is the same, with no TD booked today.</td></tr>
+        <tr><td><b>SA</b></td><td class="seq">Conduct TD &rarr; Select VAS &rarr; Confirm VAS &rarr; Payment &rarr; Token paid</td><td class="seq">One task per visit: T1 Interest (Check-in tab first) &rarr; T2 DL &rarr; T3 Today's orders or Discover &rarr; O1 Test drives, a section per order &rarr; N2 Checkout, one car at a time &rarr; N3</td><td>The lead is found by the check-in UUID, with every TD of the day in the same task. The SA checks out each car: delivery, VAS and payment (the mode, the deposit, the receipt), a thank-you for the customer, then the discount and the sales promise in Order review. A walk-in is the same, with no TD booked today.</td></tr>
         <tr><td><b>Manager</b></td><td class="seq">Oversight table</td><td class="seq">M1 Live funnel</td><td>Each state becomes a funnel row, with time between states: checked in, SA assigned, met, car at the hub, DL verified, and on.</td></tr>
       </tbody></table></div>
 

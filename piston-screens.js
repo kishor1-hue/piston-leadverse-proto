@@ -583,9 +583,12 @@ function paItem(it, tok) {
 // track, so moving between the pages keeps what the SA did; mountSaTask (piston.js) changes it and redraws
 const SA = {};
 const SA_TD = [["Walkthrough", "eye-open-show-see-reveal-look-visible-outline"], ["Key handover", "key-outline"], ["TD done", "flag-2-priority-outlined"], ["Disposition", "checklist-list-outline"], ["Checkout", "wallet-3-outline"]];
-// the checkout's steps: [stepper label, icon, the step card's title]
-const SA_CO = [["Delivery", "location-outline", "Address and delivery"], ["VAS", "shield-check-line", "Add VAS"], ["Discount", "tag-sale-outlined", "Discount"], ["Promise", "checklist-list-outline", "Sales promise"],
-  ["Payment", "credit-card-2-card-payment-outline", "Payment mode"], ["Pre-approval", "bank-outline", "Pre-approval"], ["Deposit", "wallet-3-outline", "Pay the deposit"], ["Confirmed", "check-badge-outline", "Booking confirmed"]];
+// the checkout's steps: [stepper label, icon, the step card's title]. Payment is one step (the mode, the request, the
+// receipt); the discount and the sales promise come after the booking, in Order review, so the customer pays first
+const SA_CO = [["Delivery", "location-outline", "Address and delivery"], ["VAS", "shield-check-line", "Add VAS"], ["Payment", "credit-card-2-card-payment-outline", "Payment"],
+  ["Booked", "check-badge-outline", "Booking complete"], ["Review", "checklist-list-outline", "Order review"]];
+// when the payment request went out, and when the deposit landed, per track
+const CO_TIMES = { booked: ["3:14 PM", "3:22 PM"], walkin: ["3:33 PM", "3:41 PM"] };
 const SA_DISP = [["deposit", "Pay deposit", "Check out this car", "wallet-3-outline", "N2"], ["time", "Needs time", "Agree a follow-up", "clock-timer-outline", "N4"], ["another", "Another car", "Discover more", "car-outline", "T3"], ["no", "Not interested", "Close with a reason", "close-line", "N7"]];
 const SA_TIMES = { booked: ["2:41 PM", "2:48 PM", "3:09 PM"], walkin: ["3:02 PM", "3:06 PM", "3:24 PM"] };
 function saState(t) {
@@ -608,7 +611,8 @@ function orderPrice(cid) {
 const saPay = (t) => (t === "walkin" ? "fin" : P360[t].pay);
 function coState(t, o) {
   const st = saState(t);
-  if (!st.co[o.id]) st.co[o.id] = { step: 0, delivery: "hub", vas: [], coupon: null, disc: "", reason: "Price match", promise: [], pay: saPay(t), pre: t === "walkin" ? "link" : "done", preSent: false, method: "bank", receipt: false, stripe: "idle", sent: ["sms"], confirmed: false };
+  if (!st.co[o.id]) st.co[o.id] = { step: 0, delivery: "hub", vas: [], coupon: null, disc: "", reason: "Price match", promise: [], other: "", pay: saPay(t), preSent: false,
+    method: "bank", via: ["sms", "email"], sent: false, receipt: false, stripe: "idle", confirmed: false, summarySent: false, reviewed: false, bk: false };
   return st.co[o.id];
 }
 // the order's money at the checkout: price, delivery, VAS, discount, the BYOF handling fee, the total, the deposit
@@ -682,51 +686,140 @@ function saOrder(t, o, first) {
   return TU.sectionCard({ title: `${o.id} &middot; ${carShort(o.car)}`, subtitle: `${c.title} &middot; ${o.slot} &middot; ${c.bay}`, badge: { label, variant }, attrs: `data-sa-order="${o.id}"`, items: [TU.stepper(steps, first ? `data-part="td-steps"` : ""), panel] });
 }
 
-// the checkout of one order: the stepper, the step's panel, and Back and Continue
+// the checkout of one order: the stepper, the step's card, and beside it the payment summary
 function saCheckout(t, o) {
-  const co = coState(t, o), d = SA_DAY[t], c = PCARS[o.car], pr = orderPrice(o.car), fin = co.pay === "fin", tot = coTotals(t, o, co);
-  const byofBlock = co.step === 4 && byofOn(co) && !byofOk(co, tot.total);
-  const steps = SA_CO.map(([label, icon], i) => ({ label, icon, status: i === 5 && !fin ? "default" : i < co.step || (i === 7 && co.confirmed) ? "completed" : i === co.step ? "active" : "default",
-    description: i === 5 && !fin ? "Not needed" : "", skip: i === 5 && !fin }));
-  const pane = (i, html) => `<div class="sa-pane" data-co-pane="${i}"${i === co.step ? "" : " hidden"}>${html}</div>`;
-  const vasOn = (i) => co.vas.includes(i), paid = co.receipt || co.stripe === "paid";
-  const pre = fin && t !== "walkin" ? (() => { const f = finOf(t); return TU.fetchedInfo({ title: "Pre-approval on file", description: `Prefilled, ${f.when}`, right: TU.badge(f.status, { variant: "success" }),
-      items: [["Up to", f.amount], ["Repayment", f.repay], ["Term", f.term], ["Valid until", f.until], ["Lender", f.lender], [MK.credit, VISIT[t].aecb]], cols: 3 }) + `<div class="tu-btns">${TU.link("Run it again", { attrs: `data-go="P7f" data-from="N2"` })}</div>`; })()
-    : `${TU.segmentTabs("pre", [["link", "Send the link"], ["now", "Fill it now"]], co.pre)}
-      ${TU.tabPanel("pre", "link", co.pre, `<div class="sa-pane"><div class="tu-chips">${[["bubble-text-message-chat-outline", "SMS"], ["email-envelope-outline", "Email"]].map(([i, l]) => TU.chip(l, { leadingIcon: i, active: true, green: true, trailing: tui("check-outline", "xs"), attrs: `data-pick="multi"` })).join("")}</div>
-        <div class="tu-btns">${co.preSent ? TU.badge("Link sent: the customer fills it", { variant: "success", icon: "check-outline" }) : TU.button("Send the pre-approval link", { variant: "primary", size: "medium", icon: "send-line", attrs: `data-co-act="pre-send"` })}</div></div>`)}
-      ${TU.tabPanel("pre", "now", co.pre, `<div class="sa-pane"><div class="tu-row2">${TU.textInput({ label: "Full name", value: PEOPLE[t].name, id: "pa-n" })}${TU.textInput({ label: "Mobile", value: PEOPLE[t].phone, id: "pa-m" })}${TU.textInput({ label: "Email", value: PEOPLE[t].email, id: "pa-e" })}${TU.textInput({ label: "Licence no.", value: PEOPLE[t].dl, id: "pa-dl" })}${TU.textInput({ label: "Amount to finance", value: money(pr.total - MK.token), id: "pa-a" })}${TU.textInput({ label: "Monthly income", placeholder: "Ask the customer", id: "pa-i" })}</div>
-        <div class="tu-btns">${co.preRun ? TU.badge("Pre-approval run: the result is on the lead", { variant: "success", icon: "check-outline" }) : TU.button("Run pre-approval", { variant: "primary", size: "medium", attrs: `data-co-act="pre-run"` })}</div></div>`)}`;
-  const deposit = `<div class="tu-btns"><span class="sa-k">Deposit ${money(tot.dep)}${byofOn(co) ? " &middot; BYOF" : ""}</span><span class="sp"></span>${TU.badge(paid ? "Paid" : "Not paid", { variant: paid ? "success" : "warning" })}</div>
-    <div class="tu-ptiles">${TU.paymentTile({ name: "Bank transfer", sub: "Upload the receipt", icon: "bank-outline", value: "bank", group: "co-method", selected: co.method === "bank" })}${TU.paymentTile({ name: "Stripe", sub: "Share the payment link; Stripe confirms it", icon: "credit-card-2-card-payment-outline", value: "stripe", group: "co-method", selected: co.method === "stripe" })}</div>
-    ${co.method === "bank" ? `${TU.paymentDetails([...MK.bank.map(([label, value]) => ({ label, value })), { label: "Reference", value: o.id }, { label: "Amount", value: money(tot.dep) }], { showShadow: false })}
-      ${TU.fileUploadCard({ title: "Deposit receipt", description: co.receipt ? "receipt.png &middot; 240 KB &middot; uploaded just now" : "JPG, PNG or PDF", uploaded: co.receipt, badge: co.receipt ? TU.badge("Saved to Documents", { variant: "success", size: "s", icon: "check-outline" }) : "", cta: co.receipt ? "" : TU.link("Use a sample", { attrs: `data-co-act="receipt"` }), previewLabel: "PNG" })}`
-    : `<div class="tu-chips">${[["bubble-text-message-chat-outline", "SMS"], ["email-envelope-outline", "Email"], ["whatsapp", "WhatsApp"]].map(([i, l], k) => TU.chip(l, { leadingIcon: i, active: k === 0, green: true, trailing: tui("check-outline", "xs"), attrs: `data-pick="multi"` })).join("")}</div>
-      <div class="tu-btns">${co.stripe === "idle" ? TU.button("Share the Stripe link", { variant: "primary", size: "medium", icon: "link", attrs: `data-co-act="stripe-send"` }) : co.stripe === "sent" ? `${TU.badge("Waiting for Stripe", { variant: "warning", icon: "clock-timer-outline" })}<span class="sp"></span>${TU.link("Simulate the Stripe webhook", { attrs: `data-co-act="stripe-paid"` })}` : TU.badge("Paid by Stripe", { variant: "success", icon: "check-outline" })}</div>`}`;
-  const sum = saSummary(t, o, co);
-  const body = `${pane(0, `${TU.addressCard({ title: d.address[0], lines: d.address[1], tag: "On the lead", action: TU.link("Change") })}
-      ${TU.choiceTiles("co-delivery", [{ value: "hub", label: "Pick up at the hub", sub: `${MK.hub} &middot; ${money(0)}`, icon: "home-round-door-outline" }, { value: "home", label: "Home delivery", sub: money(SA_RULES.delivery), icon: "package-block-delivery-outline" }], co.delivery, 2)}`)}
-    ${pane(1, `<div class="tu-list">${SA_VAS.map(([n, v], i) => TU.checkbox(n, { checked: vasOn(i), value: money(v), attrs: `data-co-vas="${i}"` })).join("")}</div>`)}
-    ${pane(2, `<div class="tu-coupons">${d.coupons.map(x => TU.coupon({ ...x, action: co.coupon === x.code ? TU.badge("Applied", { variant: "success" }) : TU.link("Apply", { attrs: `data-co-coupon="${x.code}"` }) })).join("")}</div>
-      <div class="tu-row2">${TU.textInput({ label: "Extra discount", value: co.disc, placeholder: money(0), id: "co-disc", attrs: `data-co-disc inputmode="numeric"` })}${TU.dropdown({ id: "co-reason", label: "Reason", options: ["Price match", "Loyalty", "Manager's discretion"], value: co.reason })}</div>
-      <div class="tu-btns">${TU.badge(`A manager approves above ${money(SA_RULES.discountLimit)}`, { variant: "neutral", icon: "lock-private-outline" })}</div>`)}
-    ${pane(3, `<div class="tu-list">${SA_PROMISES.map((n, i) => TU.checkbox(n, { checked: co.promise.includes(i), attrs: `data-co-promise="${i}"` })).join("")}</div>${TU.textInput({ label: "Anything else promised", placeholder: "For example: a second key", id: "co-other" })}`)}
-    ${pane(4, TU.choiceTiles("co-pay", PAY_MODES.map(([value, label]) => ({ value, label, sub: value === "fin" ? "CARS24 Finance" : value === "own" ? "Their own lender" : "No loan", icon: value === "cash" ? "money-hand-coins-pay-outline" : value === "fin" ? "bank-outline" : "coin-dollar-currency-money-outline" })), co.pay, 3) + (byofOn(co) ? byofForm(co, tot.total) : ""))}
-    ${pane(5, fin ? pre : "")}
-    ${pane(6, deposit)}
-    ${pane(7, `${TU.successHeader({ title: "Booking confirmed", sub: `${o.id} &middot; ${c.title} &middot; deposit ${money(tot.dep)} paid${byofOn(co) ? ` &middot; the rest from ${byofOf(co).lender === "Other" ? byofOf(co).other : byofOf(co).lender}` : ""}` })}
-      <div class="tu-btns"><span class="sp"></span>${TU.button("Check out another car", { variant: "secondary", size: "medium", attrs: `data-go="O1"` })}${TU.button("Hand off to delivery", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-go="N3"` })}</div>`)}
-    ${co.step < 7 ? `<div class="tu-btns">${co.step ? TU.button("Back", { variant: "tertiary", size: "medium", icon: "arrow-left-outline", attrs: `data-co-act="back"` }) : ""}<span class="sp"></span>${TU.button(co.step === 6 ? "Confirm the booking" : "Continue", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"${(co.step === 6 && !paid) || byofBlock ? " disabled" : ""}` })}</div>` : ""}`;
+  const co = coState(t, o), tot = coTotals(t, o, co), paid = tot.paid > 0, [, paidAt] = CO_TIMES[t] || CO_TIMES.booked;
+  const byofBlock = co.step === 2 && byofOn(co) && !byofOk(co, tot.total);
+  const steps = SA_CO.map(([label, icon], i) => {
+    const done = i < co.step || (i === 3 && co.confirmed) || (i === 4 && co.reviewed);
+    return { label, icon, status: done ? "completed" : i === co.step ? "active" : "default", description: i === 3 && co.confirmed ? `Paid ${paidAt}` : i === 4 && co.reviewed ? "Saved" : "" };
+  });
+  const d = SA_DAY[t], vasOn = (i) => co.vas.includes(i);
+  const body = [
+    () => `${TU.addressCard({ title: d.address[0], lines: d.address[1], tag: "On the lead", action: TU.link("Change") })}
+      ${TU.choiceTiles("co-delivery", [{ value: "hub", label: "Pick up at the hub", sub: `${MK.hub} &middot; ${money(0)}`, icon: "home-round-door-outline" }, { value: "home", label: "Home delivery", sub: money(SA_RULES.delivery), icon: "package-block-delivery-outline" }], co.delivery, 2)}`,
+    () => `<div class="tu-list">${SA_VAS.map(([n, v], i) => TU.checkbox(n, { checked: vasOn(i), value: money(v), attrs: `data-co-vas="${i}"` })).join("")}</div>`,
+    () => coPayment(t, o, co, tot),
+    () => coThanks(t, o, co, tot),
+    () => coReview(t, o, co, tot),
+  ][co.step]();
+  const back = TU.button("Back", { variant: "tertiary", size: "medium", icon: "arrow-left-outline", attrs: `data-co-act="back"` });
+  const nav = co.step < 2 ? `<div class="tu-btns co-nav">${co.step ? back : ""}<span class="sp"></span>${TU.button("Continue", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"` })}</div>`
+    : co.step === 2 ? `<div class="tu-btns co-nav">${back}<span class="sp"></span>${paid ? "" : `<span class="co-why">Once the deposit is paid</span>`}${TU.button("Confirm the booking", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"${!paid || byofBlock ? " disabled" : ""}` })}</div>`
+    : co.step === 3 ? `<div class="tu-btns co-nav">${co.summarySent ? TU.badge("Summary sent by SMS and Email", { variant: "success", icon: "check-outline" }) : TU.button("Send this summary", { variant: "secondary", size: "medium", icon: "send-line", attrs: `data-co-act="summary-send"` })}<span class="sp"></span>${TU.button("Next: order review", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-co-act="next"` })}</div>`
+    : co.reviewed ? `${TU.info(`Review saved on the order: the RM and the delivery team see the discount and the promises.${(+String(co.disc).replace(/\D/g, "") || 0) > SA_RULES.discountLimit ? " The discount waits for the hub manager's approval." : ""}`, { state: "positive", icon: "check-outline" })}<div class="tu-btns co-nav"><span class="sp"></span>${TU.button("Check out another car", { variant: "secondary", size: "medium", attrs: `data-go="O1"` })}${TU.button("Hand off to delivery", { variant: "primary", size: "medium", iconAfter: "arrow-right-outline", attrs: `data-go="N3"` })}</div>`
+    : `<div class="tu-btns co-nav">${back}<span class="sp"></span>${TU.button("Save the review", { variant: "primary", size: "medium", icon: "check-outline", attrs: `data-co-act="review"` })}</div>`;
+  const badge = co.step === 3 ? { label: "Customer view", variant: "success" } : co.step === 4 ? { label: "SA view", variant: "neutral" } : { label: `Step ${co.step + 1} of ${SA_CO.length}`, variant: "information" };
   return `<div class="tu-stack"><div class="tu-sec framed sa-steps" data-part="checkout">${TU.stepper(steps, `data-co-steps`)}</div>
-    <div class="sa-co">${TU.sectionCard({ title: SA_CO[co.step][2], attrs: `data-part="co-step"`, badge: co.confirmed ? { label: "Done", variant: "success" } : { label: `Step ${co.step + 1} of 8`, variant: "information" }, items: [body] })}${sum}</div></div>`;
+    <div class="sa-co${co.step === 3 ? " full" : ""}">${TU.sectionCard({ title: SA_CO[co.step][2], attrs: `data-part="co-step" data-co-step="${co.step}"`, badge, items: [body, nav] })}${co.step === 3 ? "" : saSummary(t, o, co)}</div></div>`;
 }
-// the order summary beside the checkout: the price, delivery, VAS, discount, then the deposit and what is left
+// a small heading inside a step card: a marker (a number or an icon), the title and the line under it, a badge
+const coHead = (mark, title, sub, badge = "") => `<div class="co-h"><span class="n">${mark}</span><div class="tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div>${badge}</div>`;
+
+// Payment: one card, two sections. 1 · the payment mode (how they pay for the car, how the deposit is paid) and the
+// payment request sent by SMS and Email; 2 · the receipt for a bank transfer, or Stripe's status for the link
+function coPayment(t, o, co, tot) {
+  const fin = co.pay === "fin", stripe = co.method === "stripe", [sentAt, paidAt] = CO_TIMES[t] || CO_TIMES.booked;
+  const pre = !fin ? "" : t !== "walkin" ? (() => { const f = finOf(t); return TU.fetchedInfo({ title: "Pre-approval on file", description: `${f.lender} &middot; ${f.when}`, right: TU.badge(f.status, { variant: "success" }), attrs: `data-part="pre"`,
+      items: [["Up to", f.amount], ["Repayment", f.repay], ["Valid until", f.until]], cols: 3 }); })()
+    : TU.info("No pre-approval on file yet. Send the link: they fill it on their phone and the result lands on the lead.", { state: "brand", attrs: `data-part="pre"`,
+      cta: `<div class="tu-btns">${co.preSent ? TU.badge("Pre-approval link sent", { variant: "success", icon: "check-outline" }) : TU.button("Send the pre-approval link", { variant: "secondary", size: "small", icon: "send-line", attrs: `data-co-act="pre-send"` })}${TU.link("Fill it now", { attrs: `data-go="P7f" data-from="N2"` })}</div>` });
+  const VIA = [["sms", "SMS", "bubble-text-message-chat-outline"], ["email", "Email", "email-envelope-outline"]];
+  const by = VIA.filter(([k]) => co.via.includes(k)).map(([, l]) => l).join(" and ");
+  const send = `<div class="co-send" data-part="pay-send"><div class="tx"><b>Send to ${first(t)}</b><small>${stripe ? `A Stripe payment link for ${money(tot.dep)}` : `The bank details, the reference ${o.id} and ${money(tot.dep)}`}</small></div>
+    <div class="tu-chips">${VIA.map(([k, l, i]) => TU.chip(l, { leadingIcon: i, active: co.via.includes(k), green: true, trailing: tui("check-outline", "xs"), attrs: `data-co-via="${k}"` })).join("")}</div>
+    ${co.sent ? `${TU.badge(`Sent by ${by} &middot; ${sentAt}`, { variant: "success", icon: "check-outline" })}${TU.link("Send again", { attrs: `data-co-act="send"` })}`
+      : TU.button(stripe ? "Send the link" : "Send the details", { variant: "primary", size: "small", icon: "send-line", attrs: `data-co-act="send"${co.via.length ? "" : " disabled"}` })}</div>`;
+  const s1 = `<div class="co-blk" data-part="pay-mode">${coHead("1", "Payment mode", `How ${first(t)} pays for the car, and the deposit today`)}
+    <div class="co-lbl">Paying for the car</div>
+    ${TU.choiceTiles("co-pay", PAY_MODES.map(([value, label]) => ({ value, label, sub: value === "fin" ? "CARS24 Finance" : value === "own" ? "Their own lender" : "No loan", icon: value === "cash" ? "money-hand-coins-pay-outline" : value === "fin" ? "bank-outline" : "coin-dollar-currency-money-outline" })), co.pay, 3)}
+    ${pre}${byofOn(co) ? byofForm(co, tot.total) : ""}
+    <div class="co-lbl">Deposit ${money(tot.dep)}${byofOn(co) ? " &middot; BYOF" : ""}, paid by</div>
+    <div class="tu-ptiles">${TU.paymentTile({ name: "Bank transfer", sub: "They transfer it; you upload the receipt", icon: "bank-outline", value: "bank", group: "co-method", selected: !stripe })}${TU.paymentTile({ name: "Payment link", sub: "Stripe, by card; it confirms itself", icon: "link", value: "stripe", group: "co-method", selected: stripe })}</div>
+    ${send}</div>`;
+  const paidBadge = (on) => TU.badge(on ? "Paid" : "Not paid", { variant: on ? "success" : "warning", icon: on ? "check-outline" : "" });
+  const s2 = stripe
+    ? `<div class="co-blk" data-part="pay-receipt">${coHead("2", "Payment status", "Stripe confirms the payment: no receipt to upload", paidBadge(co.stripe === "paid"))}
+      ${co.stripe === "paid" ? TU.info(`Paid by Stripe at ${paidAt} &middot; ${DEP_TXN}. The receipt is saved to Documents.`, { state: "positive", icon: "check-outline" })
+        : co.stripe === "sent" ? `<div class="tu-btns">${TU.badge("Waiting for Stripe", { variant: "warning", icon: "clock-timer-outline" })}<span class="sp"></span>${TU.link("Simulate the Stripe webhook", { attrs: `data-co-act="stripe-paid"` })}</div>`
+        : TU.info("Send the link first. This turns to Paid when Stripe confirms the payment.")}</div>`
+    : `<div class="co-blk" data-part="pay-receipt">${coHead("2", "Payment receipt", "For a bank transfer: check it against these, then upload it", paidBadge(co.receipt))}
+      ${TU.paymentDetails([...MK.bank.map(([label, value]) => ({ label, value })), { label: "Reference", value: o.id }, { label: "Amount", value: money(tot.dep) }], { showShadow: false })}
+      ${TU.fileUploadCard({ title: "Payment receipt", description: co.receipt ? `receipt.png &middot; 240 KB &middot; uploaded ${paidAt}` : "JPG, PNG or PDF", uploaded: co.receipt, badge: co.receipt ? TU.badge("Saved to Documents", { variant: "success", size: "s", icon: "check-outline" }) : "", cta: co.receipt ? "" : TU.link("Use a sample", { attrs: `data-co-act="receipt"` }), previewLabel: "PNG" })}</div>`;
+  return s1 + s2;
+}
+
+// Booked: the thank-you the SA turns the tablet to show, across the whole width. The car, the payment with the same
+// Payment breakup accordion as the summary (closed until asked), and what happens next
+function coThanks(t, o, co, tot) {
+  const c = PCARS[o.car], stripe = co.method === "stripe", [, paidAt] = CO_TIMES[t] || CO_TIMES.booked, bal = tot.total - tot.paid;
+  const b = byofOn(co) ? byofOf(co) : null, lender = b ? (b.lender === "Other" ? b.other : b.lender) : "";
+  const home = co.delivery === "home";
+  const next = [
+    { label: "Contract and documents", sub: "We email the contract and the tax invoice today; you sign them on your phone" },
+    { label: "The balance", sub: co.pay === "cash" ? `You pay ${money(bal)} by bank transfer before the handover` : co.pay === "fin" ? `CARS24 Finance completes your loan and pays the balance of ${money(bal)}` : `${lender || "Your lender"} pays the balance of ${money(bal)} to CARS24` },
+    { label: home ? "Home delivery" : "Pick-up", sub: `Your relationship manager calls within 24 hours to book ${home ? "the delivery to your home" : `the pick-up at the ${MK.hub}`}` },
+    { label: "Handover", sub: "Bring your licence: we walk you through the car and hand you the keys" }];
+  return `<div class="co-thanks" data-part="thanks">${TU.successHeader({ title: `Thank you, ${first(t)}`, sub: `Your booking is complete. The ${carShort(o.car)} is reserved for you.` })}
+    <div class="co-2">
+      <div class="co-blk">${coHead(tui("car-outline", "sm"), "Your car", "")}
+        ${TU.carContext({ title: c.title, subtitle: `${o.id} &middot; ${c.km}`, color: c.color, right: TU.badge("Reserved", { variant: "success" }) })}
+        ${TU.paymentDetails([{ label: "Order", value: o.id }, { label: home ? "Delivery" : "Pick-up", value: home ? "To your home" : MK.hub }, { label: "Add-ons", value: co.vas.length ? `${co.vas.length} VAS` : "None" }], { showShadow: false })}</div>
+      <div class="co-blk" data-part="thanks-pay">${coHead(tui("wallet-3-outline", "sm"), "Your payment", "")}
+        ${TU.paymentDetails([{ label: "Deposit paid", value: money(tot.paid), highlight: true }, { label: "Paid by", value: stripe ? "Card, by Stripe" : "Bank transfer" }, { label: stripe ? "Transaction" : "Reference", value: stripe ? DEP_TXN : o.id }, { label: "Paid", value: `Today, ${paidAt}` }, "sep", { label: "Balance", value: money(bal) }], { showShadow: false })}
+        ${coBkAcc(t, o, co)}</div>
+    </div>
+    <div class="co-blk" data-part="next-steps">${coHead(tui("calendar-check-outline", "sm"), "What happens next", "")}${TU.vstepper(next, 0)}</div></div>`;
+}
+
+// Order review: after the booking, for the SA. The discount (a coupon on the lead, or an amount with a reason; a manager
+// approves above the limit) and the sales promise go on the order for the RM. A discount lowers the balance, never the deposit
+function coReview(t, o, co, tot) {
+  const d = SA_DAY[t], extra = +String(co.disc).replace(/\D/g, "") || 0, lim = SA_RULES.discountLimit, over = extra > lim;
+  return `${TU.info(`For you, not the customer: record what was agreed. It goes on the order for the RM and the delivery team. The deposit stays ${money(tot.paid || tot.dep)}; a discount lowers the balance.`, { attrs: `data-part="review-note"` })}
+    <div class="co-blk" data-part="review-disc">${coHead(tui("tag-sale-outlined", "sm"), "Discount", "A coupon on the lead, or an amount with a reason", tot.disc ? TU.badge(`&minus; ${money(tot.disc)}`, { variant: "success" }) : "")}
+      <div class="tu-coupons">${d.coupons.map(x => TU.coupon({ ...x, action: co.coupon === x.code ? TU.link("Remove", { attrs: `data-co-coupon=""` }) : TU.link("Apply", { attrs: `data-co-coupon="${x.code}"` }) })).join("")}</div>
+      <div class="tu-row2">${TU.textInput({ label: "Extra discount", value: co.disc, placeholder: money(0), id: "co-disc", attrs: `data-co-disc inputmode="numeric"` })}${TU.dropdown({ id: "co-reason", label: "Reason", options: ["Price match", "Loyalty", "Manager's discretion"], value: co.reason })}</div>
+      ${over ? TU.info(`Above ${money(lim)}: the hub manager approves it before it reaches the order.`, { state: "warning", icon: "lock-private-outline" }) : `<div class="tu-btns">${TU.badge(`A manager approves above ${money(lim)}`, { variant: "neutral", icon: "lock-private-outline" })}</div>`}</div>
+    <div class="co-blk" data-part="review-promise">${coHead(tui("checklist-list-outline", "sm"), "Sales promise", `What was promised to ${first(t)} before the handover`, co.promise.length ? TU.badge(`${co.promise.length} recorded`, { variant: "information" }) : "")}
+      <div class="tu-list">${SA_PROMISES.map((n, i) => TU.checkbox(n, { checked: co.promise.includes(i), attrs: `data-co-promise="${i}"` })).join("")}</div>
+      ${TU.textInput({ label: "Anything else promised", value: co.other, placeholder: "For example: a second key", id: "co-other", attrs: "data-co-other" })}</div>`;
+}
+
+// the payment summary beside every step: the total, what it includes so far, the deposit, and the price breakup behind
+// one Accordion, closed on every step until the customer asks
 function saSummary(t, o, co) {
-  const { pr, vas, del, disc, fee, total, paid } = coTotals(t, o, co);
-  return TU.sectionCard({ title: "Order summary", subtitle: `${carShort(o.car)} &middot; ${o.id}`, attrs: `data-part="summary"`, items: [
-    TU.paymentDetails([{ label: pr.label, value: money(pr.total) }, { label: "Delivery", value: money(del) }, { label: "VAS", value: money(vas) }, { label: "Discount", value: disc ? `&minus; ${money(disc)}` : "&mdash;" },
-      ...(fee ? [{ label: "BYOF handling fee", value: money(fee) }] : []), "sep",
-      { label: "Total", value: money(total), highlight: true }, { label: "Deposit paid", value: money(paid) }, { label: "Outstanding", value: money(total - paid) }], { showShadow: false })] });
+  const tot = coTotals(t, o, co), bal = tot.total - tot.paid;
+  const inc = [tot.pr.label.toLowerCase(), co.delivery === "home" ? "home delivery" : "hub pick-up"];
+  if (co.vas.length) inc.push(`${co.vas.length} VAS`);
+  if (tot.fee) inc.push("the BYOF fee");
+  if (tot.disc) inc.push("a discount");
+  const dep = tot.paid ? `${TU.badge("Deposit paid", { variant: "success", icon: "check-outline" })}<span>${money(tot.paid)} &middot; balance ${money(bal)}</span>`
+    : `${TU.badge(co.step >= 2 ? "Deposit due" : "Deposit at Payment", { variant: "warning" })}<span>${money(tot.dep)}</span>`;
+  return TU.sectionCard({ title: "Payment summary", subtitle: `${carShort(o.car)} &middot; ${o.id}`, attrs: `data-part="summary"`, items: [
+    `<div class="co-tot"><span>Total</span><b>${money(tot.total)}</b><small>Includes ${inc.join(", ")}</small></div>`, `<div class="co-dep">${dep}</div>`,
+    coBkAcc(t, o, co)] });
+}
+// the one Payment breakup control, the same on every step: an Accordion, closed until someone asks
+const coBkAcc = (t, o, co) => TU.accordion({ title: "Payment breakup", subtitle: co.bk ? "Tap to close" : "Every charge, line by line", icon: "receipt-check-outline", open: co.bk, btnAttrs: `data-co-act="bk"`, attrs: `data-part="breakup"`, body: coBreakup(t, o, co) });
+// the breakup: what the steps so far have put in the price. The rows the current step changed are highlighted
+function coBreakup(t, o, co) {
+  const tot = coTotals(t, o, co), pr = tot.pr, s = co.step, coupon = SA_DAY[t].coupons.find(x => x.code === co.coupon);
+  const now = (i) => (i === s ? "now" : ""), extra = +String(co.disc).replace(/\D/g, "") || 0;
+  const rows = [];
+  if (CTX.market === "au") {
+    const g = [["Motor vehicle duty", Math.round(pr.price * 0.04223)], ["3 months registration", 173], ["CTP insurance", 147], ["Transfer fee", 46], ["Handling fee", 599]];
+    rows.push({ label: "Car price (EGC)", value: money(pr.price) }, { label: "Government charges", value: money(pr.govt) }, ...g.map(([label, v]) => ({ label, value: money(v), cls: "sub" })));
+  } else rows.push({ label: "Car price", value: money(pr.price) });
+  rows.push({ label: co.delivery === "home" ? "Home delivery" : "Pick-up at the hub", value: money(tot.del), cls: now(0) });
+  if (s >= 1) { if (co.vas.length) co.vas.forEach(i => rows.push({ label: SA_VAS[i][0], value: money(SA_VAS[i][1]), cls: now(1) })); else rows.push({ label: "VAS", value: "None", cls: now(1) }); }
+  if (tot.fee) rows.push({ label: "BYOF handling fee", value: money(tot.fee), cls: now(2) });
+  if (coupon) rows.push({ label: `Coupon ${coupon.code}`, value: `&minus; ${money(+coupon.value.replace(/\D/g, ""))}`, cls: now(4) });
+  if (extra) rows.push({ label: `Discount: ${co.reason.toLowerCase()}`, value: `&minus; ${money(extra)}`, cls: now(4) });
+  rows.push("sep", { label: "Total", value: money(tot.total), highlight: true });
+  if (s >= 2) rows.push({ label: tot.paid ? "Deposit paid" : "Deposit due", value: tot.paid ? `&minus; ${money(tot.paid)}` : money(tot.dep), cls: now(2) }, { label: tot.paid ? "Balance" : "Balance after the deposit", value: money(tot.total - tot.paid) });
+  const hint = [0, 1, 2, 4].includes(s) ? `<small class="co-bk-note"><i></i>Changed on this step</small>` : "";
+  return TU.paymentDetails(rows, { showShadow: false, attrs: "data-co-breakup" }) + hint;
 }
 
 // the five pages. Each is the visit frame with the action area on the DLS and CarGPT folded
@@ -811,17 +904,20 @@ function saDrives(t) {
 }
 
 // N2: the checkout of one car
+const CO_TIPS = [["Say this", "message-square", "Pick-up at the hub is free; home delivery is a flat fee."], ["Say this", "message-square", "Offer the warranty first: most customers who take one VAS take that."],
+  ["Say this", "message-square", "&ldquo;The deposit holds the car for you while we finish the paperwork.&rdquo;"], ["Turn the tablet", "smile", "Let them read it: the car, the payment and what happens next. The breakup opens if they ask."],
+  ["Keep it factual", "lightbulb", "Record only what was agreed. Above the limit, the manager approves before it reaches the order."]];
 function saCheckoutPage(t) {
   const st = saState(t), list = st.orders.filter(o => !o.off);
   const o = list.find(x => x.id === PICKED.order) || list.find(x => x.disp === "deposit" && !x.booked) || list[0];
   if (o.step === 3) { o.disp = "deposit"; o.step = 4; }
   st.coOrder = o.id;
-  const co = coState(t, o);
+  const co = coState(t, o), tip = CO_TIPS[co.step];
   return saPage(t, { id: "N2", title: `Checkout: ${carShort(o.car)}`, desc: `${o.id} &middot; one car at a time`,
-    right: TU.badge(co.confirmed ? "Booking confirmed" : `Deposit ${money(coTotals(t, o, co).dep)}`, { variant: co.confirmed ? "success" : "warning", icon: co.confirmed ? "check-outline" : "wallet-3-outline" }),
+    right: TU.badge(co.reviewed ? "Order reviewed" : co.confirmed ? "Booking confirmed" : `Deposit ${money(coTotals(t, o, co).dep)}`, { variant: co.confirmed ? "success" : "warning", icon: co.confirmed ? "check-outline" : "wallet-3-outline" }),
     body: saCheckout(t, o),
-    footer: foot(t, "N2", "Exit: deposit paid, booking confirmed", [["Pays later: keep the link live", "N4", "", "clock"], ["Back to the test drives", "O1", "", "arrow-left"], ["Hand off to delivery", "N3", "primary", "arrow-right", true, co.confirmed ? "" : "disabled"]]),
-    gptOpts: { cards: [["Say this", "message-square", `<p>&ldquo;The deposit holds the ${carShort(o.car)} for you while we finish the paperwork.&rdquo;</p>`]] } });
+    footer: foot(t, "N2", "Exit: booking complete, order reviewed", [["Pays later: keep the link live", "N4", "", "clock"], ["Back to the test drives", "O1", "", "arrow-left"], ["Hand off to delivery", "N3", "primary", "arrow-right", true, co.reviewed ? "" : "disabled"]]),
+    gptOpts: { cards: [[tip[0], tip[1], `<p>${tip[2]}</p>`]] } });
 }
 
 // ================================================================== the TD reminder call (P8r)

@@ -31,7 +31,7 @@ const TU = {
   // PaymentDetailsCard breakup rows. items: [{ label, value, highlight, valueAction: { icon, ariaLabel, attrs } }];
   // "sep" draws the dashed separator. heading sits on top over a hairline. showShadow off inside another card
   paymentDetails(items, { heading = "", showShadow = true, attrs = "" } = {}) {
-    return `<div class="tu-pay${showShadow ? " shadow" : ""}"${attrs ? " " + attrs : ""}>${heading ? `<h5 class="hd">${heading}</h5>` : ""}${items.map(x => x === "sep" ? `<div class="sep"></div>` : `<div class="it${x.highlight ? " hl" : ""}"><span>${x.label}</span><span class="v">${x.valueAction ? `<button type="button" class="va" aria-label="${x.valueAction.ariaLabel}"${x.valueAction.attrs ? " " + x.valueAction.attrs : ""}>${tui(x.valueAction.icon, "sm")}</button>` : ""}${x.value}</span></div>`).join("")}</div>`;
+    return `<div class="tu-pay${showShadow ? " shadow" : ""}"${attrs ? " " + attrs : ""}>${heading ? `<h5 class="hd">${heading}</h5>` : ""}${items.map(x => x === "sep" ? `<div class="sep"></div>` : `<div class="it${x.highlight ? " hl" : ""}${x.cls ? " " + x.cls : ""}"><span>${x.label}</span><span class="v">${x.valueAction ? `<button type="button" class="va" aria-label="${x.valueAction.ariaLabel}"${x.valueAction.attrs ? " " + x.valueAction.attrs : ""}>${tui(x.valueAction.icon, "sm")}</button>` : ""}${x.value}</span></div>`).join("")}</div>`;
   },
   // Chip, size default, rounded. Active is the brand tone, or chipTheme Green (green) for a done state; trailing shows only while active
   chip(label, { leadingIcon, active, trailing, green, attrs = "" } = {}) {
@@ -130,6 +130,16 @@ const TU = {
   // Button. variant: primary | secondary | tertiary; size: small | medium
   button(text, { variant = "primary", size = "small", icon, iconAfter, attrs = "" } = {}) {
     return `<button type="button" class="tu-btn ${variant} ${size}"${attrs ? " " + attrs : ""}>${icon ? tui(icon, "sm") : ""}${text}${iconAfter ? tui(iconAfter, "sm") : ""}</button>`;
+  },
+  // Accordion (@cspl/accordion): a header (leading icon, title, the muted line under it, a badge, the chevron) that opens
+  // its content; closed unless open is set. btnAttrs go on the header button, so the screen's handler toggles it
+  accordion({ title, subtitle = "", icon, badge = "", body = "", open, btnAttrs = "", attrs = "" }) {
+    return `<div class="tu-acc${open ? " open" : ""}"${attrs ? " " + attrs : ""}><button type="button" class="hd" aria-expanded="${open ? "true" : "false"}"${btnAttrs ? " " + btnAttrs : ""}>${icon ? `<span class="li">${tui(icon, "base")}</span>` : ""}<span class="tx"><b>${title}</b>${subtitle ? `<small>${subtitle}</small>` : ""}</span>${badge}<span class="cv">${tui("chevron-down-small-outline", "base")}</span></button>${open ? `<div class="bd">${body}</div>` : ""}</div>`;
+  },
+  // VerticalStepper (@cspl/vertical-stepper): a column of steps, a numbered marker and a line each; the ones before
+  // current are done (a check), current is in the brand tone. steps: [{ label, sub, icon }]
+  vstepper(steps, current = 0, attrs = "") {
+    return `<ol class="tu-vstep"${attrs ? " " + attrs : ""}>${steps.map((x, i) => `<li class="${i < current ? "completed" : i === current ? "active" : "default"}"><span class="mk">${i < current ? tui("check-outline", "sm") : x.icon ? tui(x.icon, "sm") : `<span class="num">${i + 1}</span>`}</span><div class="tx"><b>${x.label}</b>${x.sub ? `<small>${x.sub}</small>` : ""}</div></li>`).join("")}</ol>`;
   },
   // DoSuccessHeader's layout on a light surface: the badge, the title and the line under it
   successHeader({ title, sub }) {

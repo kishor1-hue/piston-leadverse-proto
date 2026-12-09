@@ -32,7 +32,7 @@ On the ground:
   - **T2 DL:** both sides, what was read off the licence and three checks, once for the visit.
   - **T3 Cars:** today's orders, or Discover more cars; a car picked joins the visit as an order for now.
   - **O1 Test drives:** a section per order with a stepper: walkthrough, key handover (TD consent, recording consent; the TD starts), TD done, disposition, checkout.
-  - **N2 Checkout:** one car, a stepper inside: delivery, VAS, discount, sales promise, payment mode, the pre-approval for In-house finance (prefilled, or send the link), the deposit (bank transfer with the receipt, or a Stripe link), booking confirmed. BYOF in Australia asks first: the deposit they can pay ($500 up to the order total, on a slider), how the loan is organised (broker, direct lender, novated lease), the lender, and for a broker the name, rate and weekly repayment; a direct lender or novated lease gets the early-repayment nudge with a callback for CARS24 Finance, and the $500 outside-lender fee goes on the summary. The Deposit step then asks for that amount. Another TD'd car is checked out the same way.
+  - **N2 Checkout:** one car, five steps: delivery, VAS, payment, booked, order review (see *Checkout after review* below). Payment is one card: the payment mode with the pre-approval for In-house finance (prefilled, or send the link), the deposit method (bank transfer or a Stripe link) sent by SMS and Email, then the receipt. BYOF in Australia asks first: the deposit they can pay ($500 up to the order total, on a slider), how the loan is organised (broker, direct lender, novated lease), the lender, and for a broker the name, rate and weekly repayment; a direct lender or novated lease gets the early-repayment nudge with a callback for CARS24 Finance, and the $500 outside-lender fee goes on the summary. Payment then asks for that amount. Another TD'd car is checked out the same way.
 - **A walk-in is the same,** with no TD booked today: Today's TD is empty and Cars opens on Discover.
 - **The Yardie.** Cars wait in a yard about 500 m away. A booked car is prepped before the day and brought over when the customer checks in (S2). A car picked on the day is prepped, then brought over. Each tap updates the TV.
 - **Video TD** keeps its own steps: needs, cars, the promise and the walkaround on camera, then the debrief and the token by payment link.
@@ -120,6 +120,15 @@ The registration team's work on the HubSpot 06_Registration ticket (Australia; V
 - **G2 Register the car:** the registration number, the expiry, the fees and the payment mode (VIC also the created date, the check digit and the TAC charge), the documents (certificate, receipt; NSW the CTP green slip), the plates fitted, and the state's status steps up to Registration Complete.
 
 The left panel lists every registration property under its HubSpot label; the spec shows the HubSpot properties each step updates. Code: `registration.js`, `registration.css`.
+
+## Checkout after review: five steps, the breakup on request (9 Dec)
+
+User feedback on N2 reshaped the checkout to **Delivery → VAS → Payment → Booked → Order review**:
+
+- **One Payment breakup control on every step.** The payment summary beside each step shows the total, what it includes so far and the deposit. The breakup sits behind a Turbo UI **Accordion** (`TU.accordion`, `@cspl/accordion`), closed until someone asks; Continue and Back close it again. The rows the current step changed (delivery, each VAS, the BYOF fee, the deposit, a discount) are highlighted. The thank-you has the same accordion under Your payment.
+- **Payment is one card.** Section 1: the payment mode (Cash; In-house finance with the pre-approval on file, or its link; BYOF with its questions), the deposit method (bank transfer or a Stripe link) and Send to the customer by SMS and Email. Section 2: the receipt for a bank transfer (checked against the account, the reference and the amount), or Stripe's status. Changing the method un-sends the request. Confirm the booking needs the deposit paid (and BYOF complete).
+- **Booked is the thank-you,** full width, for the customer: the car, the payment, the breakup on request and What happens next (a Turbo UI **VerticalStepper**, `TU.vstepper`: contract, balance by payment mode, the RM's pick-up or delivery call, handover). Send this summary sends it by SMS and Email. No Back.
+- **Order review** comes after the booking and holds the discount (coupons on the lead, or an amount with a reason; a manager approves above the limit) and the sales promise. The name describes the SA's check, not a benefit, so the customer has no cue to ask. A discount lowers the balance, never the deposit. Hand off to delivery turns on once the review is saved.
 
 ## Add disposition: the CMS form on every visit screen
 
