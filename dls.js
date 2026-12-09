@@ -123,6 +123,11 @@ const TU = {
   paymentTile({ name, sub, icon, value, group, selected, attrs = "" }) {
     return `<button type="button" class="tu-ptile${selected ? " on" : ""}" data-choice="${group}" data-value="${value}"${attrs ? " " + attrs : ""}><span class="lg">${tui(icon, "xl")}</span><span class="tx"><b>${name}</b><small>${sub}</small></span><span class="rd"></span></button>`;
   },
+  // a payment-mode card, as on the consumer checkout: the icon in a tinted circle, the title and the line under it; an
+  // optional ribbon (top left) and footer strip; picked, a brand border and a corner tick. Clicks as data-choice
+  modeCard({ group, value, title, sub, icon, selected, ribbon = "", foot = "", attrs = "" }) {
+    return `<button type="button" class="tu-mode${selected ? " on" : ""}${ribbon ? " rib" : ""}" role="radio" aria-checked="${!!selected}" data-choice="${group}" data-value="${value}"${attrs ? " " + attrs : ""}>${ribbon ? `<span class="rb">${ribbon}</span>` : ""}<span class="mn"><span class="ic">${tui(icon, "2xl")}</span><span class="tx"><b>${title}</b><small>${sub}</small></span></span>${foot ? `<span class="ft">${foot}</span>` : ""}<span class="ck">${tui("check-outline", "sm")}</span></button>`;
+  },
   // NoDataFound, presentation desktop-compact
   noData({ title, sub = "", cta = "" }) {
     return `<div class="tu-nodata">${tui("info-outline", "2xl")}<b>${title}</b>${sub ? `<small>${sub}</small>` : ""}${cta}</div>`;

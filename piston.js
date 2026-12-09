@@ -484,7 +484,12 @@ function mountSaTask(root) {
       if (g === "t1") st.tab = d.tab; else if (g === "t3") st.cars = d.tab;
     } else if (d.choice) {
       if (d.choice.startsWith("disp:")) order(d.choice.slice(5)).disp = d.value;
-      else if (c) { const k = { "co-delivery": "delivery", "co-mode": "mode" }[d.choice]; if (k) { c[k] = d.value; c.err = ""; } }
+      else if (c) {
+        const k = { "co-delivery": "delivery", "co-mode": "mode", "co-method": "method" }[d.choice];
+        if (k) { c[k] = d.value; c.err = ""; }
+        // the deposit starts at the minimum, 10% of the order total
+        if (k === "method" && c.dep === "") c.dep = String(coTotals(t, order(st.coOrder), c).min);
+      }
     } else if (d.saDl) st.dl[+d.saDl] = true;
     else if (d.saDlcheck) st.checks[+d.saDlcheck] = !st.checks[+d.saDlcheck];
     else if (d.saKeep) { const o = order(d.saKeep); o.off = !o.off; }
@@ -520,7 +525,14 @@ function mountSaTask(root) {
         if (c.step === "addr" && (au ? !/^\d{4}$/.test(c.postcode) : !String(c.postcode).trim())) { c.err = "postcode"; return say(au ? "Enter a valid 4-digit postcode." : "Enter the area."); }
         if (c.step === "addr" && c.delivery === "home" && !c.street.trim()) { c.err = "street"; return say("Enter the delivery address."); }
         if (c.step === "vas" && !c.vasOk) return say("Confirm VAS with the customer to continue.");
-        if (c.step === "pay" && !c.mode) return say("Choose a payment mode to continue.");
+        if (c.step === "pay") {
+          const tot = coTotals(t, order(st.coOrder), c);
+          if (!c.mode) return say("Choose a payment mode to continue.");
+          if (!c.method) return say("Choose the payment method for the deposit.");
+          if (tot.dep < tot.min) { c.err = "dep"; return say(`The deposit must be at least ${money(tot.min)}, 10% of the order total.`); }
+          if (!c.receipt) return say("Upload the payment receipt to reserve the car.");
+          c.modal = "reserve"; return;
+        }
         if (c.step === "details") { c.reviewed = true; return say("Booking details saved. The customer summary is up to date."); }
         const list = coSteps(c), next = list[list.findIndex(([k]) => k === c.step) + 1][0];
         if (next === "done") order(st.coOrder).booked = true;
@@ -530,8 +542,14 @@ function mountSaTask(root) {
       }
       case "back": { const list = coSteps(c), i = list.findIndex(([k]) => k === c.step); if (i > 0) c.step = list[i - 1][0]; c.err = ""; return; }
       case "vas-ok": c.vasOk = !c.vasOk; return;
-      case "sms": case "email": c[d.coAct] = true; return say(`${d.coAct === "sms" ? "SMS" : "Email"} sent to ${first(t)} with the payment details.`);
       case "receipt": c.receipt = true; return say("Receipt saved. FinOps will verify the payment.");
+      // Reserve car, from its alert: the car is booked and reserved, and Booking complete opens
+      case "reserve": {
+        const o = order(st.coOrder);
+        o.booked = true; c.modal = ""; c.err = ""; c.step = "done";
+        if (coAt("done") > coAt(c.max)) c.max = "done";
+        return say(`Car reserved. Booking ${o.id} is complete.`);
+      }
       case "receipt-x": c.receipt = false; return;
       case "td-sample": Object.assign(c.td, CO_TRADE.sample); c.tdErr = []; return;
       case "td-ppsr": c.td.ppsr = true; return say("PPSR document attached. It saves with the trade-in details.");
@@ -580,6 +598,15 @@ function mountSaTask(root) {
     const set = (v) => { if (td) { c0[form][key] = v; c0[form + "Err"] = (c0[form + "Err"] || []).filter(x => x !== key); } else c0[key] = v; };
     const clearErr = (box) => { if (box && box.classList.contains("err")) { box.classList.remove("err"); const hl = box.querySelector(".hl"); if (hl) { if (hl.dataset.tiHint) hl.textContent = hl.dataset.tiHint; else hl.remove(); } if (!td) c0.err = ""; } };
     if (inp.tagName === "SELECT") return inp.addEventListener("change", () => { set(inp.value); if (td && key !== "opted") { inp.classList.remove("ph"); clearErr(inp.closest(".tu-dd")); } else redraw(); });
+    if (key === "dep") return inp.addEventListener("input", () => {
+      // the deposit: the minimum's error follows the typing, and so does the amount on the account details
+      set(inp.value);
+      const tot = coTotals(t, order(st.coOrder), c0), err = coDepErr(c0, tot), box = inp.closest(".tu-ti"), hl = box.querySelector(".hl");
+      box.classList.toggle("err", !!err);
+      hl.innerHTML = err || hl.dataset.tiHint;
+      const v = root.querySelector("[data-co-depv]");
+      if (v) v.textContent = money(Math.max(tot.dep, tot.min));
+    });
     inp.addEventListener("input", () => { set(inp.value); clearErr(inp.closest(".tu-ti")); });
   });
   // the stepper's reached steps open from the keyboard too
@@ -927,7 +954,7 @@ function renderChanges() {
         <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Payment &rarr; Pre-approval &rarr; Booked &rarr; Order review, with a payment summary column and a breakup accordion</span><span class="k">After</span><span class="seq"><em>Address</em> &rarr; <em>VAS</em> &rarr; <em>Payment</em> (and the trade-in) &rarr; <em>Booking complete</em> &rarr; <em>Booking details</em>, with the total and View price breakdown in the footer</span></div>
         <p><b>One column, the total in the footer.</b> A numbered stepper (a step reached opens again), then the step's card with <em>Step n of 5</em>. The footer is a BottomActionBar on every step: the order total (the remaining balance from Payment on), <em>View price breakdown</em> (a Modal: every charge, the order total, the trade-in credit and the remaining balance), Previous and the step's button. What is missing shows in a Toast. Try ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
         <p><b>Address, then VAS.</b> The state and postcode (the emirate and area in the UAE), then Pickup or Home delivery as two RichRadioButtons with the location, the dates and the charge. Registration Details, whose period (3, 6 or 12 months) changes the government charges in Australia. VAS: the manufacturer warranty, the add-ons from the CARS24 add-ons store (a Modal) in a table, and <em>VAS confirmed with customer</em>, which turns Continue on.</p>
-        <p><b>Payment and the trade-in.</b> Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in card has an <em>Edit</em> link: <em>Edit trade-in details</em> opens in a Modal (Consumer opted Trade-In?, the PPSR document in Australia, VIN, value, registration, make, year, model, variant, odometer, pending finance, written off); saved, the card shows the car and the credit, which lowers the remaining balance. With In-house finance, Booking complete gets a <em>Pre-approval</em> section: the one on file checked against the remaining balance, or Send the link; its <em>Edit</em> opens <em>Edit pre-approval</em> in a Modal (the customer&rsquo;s details, the loan and income questions as on P7f), and Run puts the result there.</p>
+        <p><b>Payment and the trade-in.</b> The payment mode is three cards, as the customer sees them on the CARS24 checkout: <em>I need a loan</em> (Pre-approval in 2 minutes, with the 80% users&rsquo; choice ribbon and 12X faster loan approval), <em>I&rsquo;ll pay cash</em> and <em>I already have a loan</em>. Once one is picked, <em>Payment method</em> appears (Debit card, Credit card, Online Bank Transfer with the account details), then <em>Deposit</em>: prefilled at 10% of the order total; the SA can raise it, but less than 10% is refused. Then <em>Upload receipt</em>, and last the trade-in card, whose <em>Edit</em> opens <em>Edit trade-in details</em> in a Modal. The footer&rsquo;s <em>Reserve car</em> asks first in an alert (the car, the deposit, the method, the balance after it); confirmed, the car is reserved and Booking complete opens. With a loan, Booking complete gets a <em>Pre-approval</em> section: the one on file checked against the remaining balance, or Send the link; its <em>Edit</em> opens <em>Edit pre-approval</em> in a Modal, and Run puts the result there.</p>
         <p><b>Booking complete, then Booking details.</b> The customer sees Thank you, the booking reference, the car, the payment and its status, and What happens next. Booking details is for the SA: the pricing adjustment already agreed (the hub manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise refurbishment checklist. Hand off to delivery turns on once they are saved.</p></div>
       <div class="chg-card wide"><div class="q">&ldquo;In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value&rdquo;</div><h4>Add disposition on every visit screen, from the CMS form JSON</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">The disposition only at the end: N1 for a video TD, or Customer left in the footer menu</span><span class="k">After</span><span class="seq"><em>Add disposition</em> on every screen from check-in to the close &rarr; the <em>Test Drive Disposition</em> form: Checked-In and no TD done (&rarr; the reason), No Show or Attempting Rebook &rarr; <em>Save disposition</em></span></div>

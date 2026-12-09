@@ -342,6 +342,29 @@
 .tu-ptile .tx small{font-size:11px; line-height:17px; color:var(--tu-text-secondary);}
 .tu-ptile .rd{width:20px; height:20px; flex:none; border-radius:9999px; border:1px solid var(--tu-border-secondary);}
 .tu-ptile.on .rd{border:6px solid var(--tu-brand);}
+/* payment-mode cards: icon circle, title, line under it; ribbon, footer strip, corner tick when picked */
+.tu-modes{display:flex; flex-direction:column; gap:12px;}
+.tu-mode{position:relative; display:flex; flex-direction:column; width:100%; padding:0; border:1px solid var(--tu-border-tertiary); border-radius:12px; overflow:hidden; background:var(--tu-surface); box-shadow:0 2px 8px rgba(10,10,10,.06); font-family:inherit; text-align:left; cursor:pointer;}
+.tu-mode:hover{border-color:var(--tu-brand-250);}
+.tu-mode.on{border-color:var(--tu-brand);}
+.tu-mode .mn{display:flex; align-items:center; gap:14px; padding:14px 16px;}
+.tu-mode.rib .mn{padding-top:30px;}
+.tu-mode .ic{display:flex; align-items:center; justify-content:center; flex:none; width:44px; height:44px; border-radius:9999px; background:var(--tu-brand-50); color:var(--tu-brand);}
+.tu-mode .tx{display:flex; flex-direction:column; gap:3px; min-width:0;}
+.tu-mode .tx b{font-size:16px; font-weight:600; line-height:20px; color:var(--tu-text-primary);}
+.tu-mode .tx small{font-size:13px; line-height:18px; color:var(--tu-text-secondary);}
+.tu-mode .rb{position:absolute; top:0; left:0; padding:3px 10px; border-bottom-right-radius:8px; background:var(--tu-green-100); color:var(--tu-green-600); font-size:11px; font-weight:600; line-height:16px;}
+.tu-mode .ft{display:flex; align-items:center; gap:8px; padding:8px 16px; background:var(--tu-amber-50); font-size:13px; color:var(--tu-text-secondary);}
+.tu-mode .ft b{font-weight:600; color:var(--tu-text-primary);}
+.tu-mode .ft .z{display:flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:9999px; background:var(--tu-amber-600); color:#fff;}
+.tu-mode .ft .z svg{width:12px; height:12px;}
+.tu-mode .ck{display:none; position:absolute; top:0; right:0; width:40px; height:40px; background:var(--tu-brand); clip-path:polygon(0 0, 100% 0, 100% 100%); color:#fff;}
+.tu-mode .ck .tui{position:absolute; top:5px; right:5px;}
+.tu-mode.on .ck{display:block;}
+/* the reserve alert: an icon over the question */
+.co-alert{display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;}
+.co-alert .bd{display:flex; align-items:center; justify-content:center; width:48px; height:48px; border-radius:9999px; background:var(--tu-amber-50); color:var(--tu-amber-700);}
+.co-alert p{margin:0; font-size:13px; line-height:19px; color:var(--tu-text-secondary);}
 
 /* NoDataFound (@cspl/no-data-found), desktop-compact */
 .tu-nodata{display:flex; flex-direction:column; align-items:center; gap:6px; padding:28px 40px; text-align:center; color:var(--tu-text-tertiary);}
