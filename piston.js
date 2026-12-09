@@ -481,7 +481,7 @@ function mountSaTask(root) {
     const d = el.dataset, c = co(), was = c && c.step;
     if (d.tab) {
       const g = el.parentElement.dataset.tuTabs;
-      if (g === "t1") st.tab = d.tab; else if (g === "t3") st.cars = d.tab; else if (g === "pre" && c) c.pre = d.tab;
+      if (g === "t1") st.tab = d.tab; else if (g === "t3") st.cars = d.tab;
     } else if (d.choice) {
       if (d.choice.startsWith("disp:")) order(d.choice.slice(5)).disp = d.value;
       else if (c) { const k = { "co-delivery": "delivery", "co-mode": "mode" }[d.choice]; if (k) { c[k] = d.value; c.err = ""; } }
@@ -508,6 +508,7 @@ function mountSaTask(root) {
       c.modal = d.coModal; c.err = "";
       if (d.coModal === "vas") c.draft = [...c.vas];
       if (d.coModal === "price") { c.discDraft = c.disc ? String(c.disc) : ""; c.reasonDraft = c.reason; }
+      if (d.coModal === "pre") { c.pd = c.pdSaved ? { ...c.pdSaved } : coPreDraft(t, c, coTotals(t, order(st.coOrder), c), !!c.pre); c.pdErr = []; }
       if (d.coModal === "trade") { c.td = { ...c.ti, value: c.tradeValue, opted: c.trade ? "Yes" : coOffer(t) ? "Yes" : "" }; c.tdErr = []; if (!c.trade && coOffer(t)) Object.assign(c.td, CO_TRADE.sample, { ...c.ti }); }
       return;
     }
@@ -545,9 +546,18 @@ function mountSaTask(root) {
         c.trade = true; c.ti = ti; c.tradeValue = value || "";
         return say(+String(value || "").replace(/\D/g, "") ? "Trade-in saved. The credit is applied to the remaining balance." : "Trade-in saved. Add its value to apply the credit.");
       }
-      case "pre-send": c.preSent = true; return;
-      case "pre-run": c.preRun = true; return;
-      case "modal-x": c.modal = ""; c.err = ""; c.tdErr = []; return;
+      case "pre-send": c.preSent = true; return say(`Pre-approval link sent to ${first(t)} by SMS and Email.`);
+      case "pd-sample": Object.assign(c.pd, coPreDraft(t, c, coTotals(t, order(st.coOrder), c), true)); c.pdErr = []; return;
+      case "pre-run": {
+        const fields = coPreFields(), amtKey = fields.find(f => /^Amount to finance/.test(f.label)).key;
+        c.pdErr = fields.filter(f => f.req && !String(c.pd[f.key] || "").trim()).map(f => f.key);
+        const amt = +String(c.pd[amtKey] || "").replace(/\D/g, "") || 0;
+        if (!amt && !c.pdErr.includes(amtKey)) c.pdErr.push(amtKey);
+        if (c.pdErr.length) return say("Complete the required details to run the pre-approval.");
+        c.pre = coPreResult(t, amt); c.pdSaved = { ...c.pd }; c.modal = "";
+        return say(`Pre-approved up to ${money(c.pre.amt)}. The result is on the lead.`);
+      }
+      case "modal-x": c.modal = ""; c.err = ""; c.tdErr = []; c.pdErr = []; return;
       case "rego-apply": { const s = root.querySelector("#co-rego"); if (s) c.rego = +s.value; c.modal = ""; return say("Registration period updated across the booking."); }
       case "vas-apply": c.vas = [...c.draft].sort((a, b) => a - b); c.modal = ""; return;
       case "disc-x": c.disc = 0; c.reason = ""; c.modal = ""; c.err = ""; return say("Pricing adjustment removed.");
@@ -562,12 +572,12 @@ function mountSaTask(root) {
   }
   const c0 = co();
   if (!c0 || VS.step !== "N2") return;
-  // typing only updates the state, so a click right after still lands. A select redraws, but the trade-in form's own
-  // selects (other than Opted) only keep their value, so the modal keeps its scroll. Typing clears the field's error.
-  // td.* keys write into the trade-in form's copy
+  // typing only updates the state, so a click right after still lands. A select redraws, but a form modal's own
+  // selects (other than the trade-in's Opted) only keep their value, so the modal keeps its scroll. Typing clears the
+  // field's error. td.* and pd.* keys write into the trade-in or the pre-approval form's copy
   root.querySelectorAll("[data-co-in]").forEach(inp => {
-    const k = inp.dataset.coIn, td = k.startsWith("td."), key = td ? k.slice(3) : k;
-    const set = (v) => { if (td) { c0.td[key] = v; c0.tdErr = (c0.tdErr || []).filter(x => x !== key); } else c0[key] = v; };
+    const k = inp.dataset.coIn, form = /^(td|pd)\./.test(k) ? k.slice(0, 2) : "", td = !!form, key = td ? k.slice(3) : k;
+    const set = (v) => { if (td) { c0[form][key] = v; c0[form + "Err"] = (c0[form + "Err"] || []).filter(x => x !== key); } else c0[key] = v; };
     const clearErr = (box) => { if (box && box.classList.contains("err")) { box.classList.remove("err"); const hl = box.querySelector(".hl"); if (hl) { if (hl.dataset.tiHint) hl.textContent = hl.dataset.tiHint; else hl.remove(); } if (!td) c0.err = ""; } };
     if (inp.tagName === "SELECT") return inp.addEventListener("change", () => { set(inp.value); if (td && key !== "opted") { inp.classList.remove("ph"); clearErr(inp.closest(".tu-dd")); } else redraw(); });
     inp.addEventListener("input", () => { set(inp.value); clearErr(inp.closest(".tu-ti")); });
@@ -914,10 +924,10 @@ function renderChanges() {
     <p class="doc-sub">Notes on the PISTON board, how the calling team works, the Leadverse TD Journey design file, Australia, and the latest walk through the ground journey. Here is what each one does to the journey and to the screens.</p>
     <div class="chg-cards">
       <div class="chg-card wide"><div class="q">&ldquo;The same checkout I want in my PISTON&rdquo;, after the Leadverse checkout feedback prototype</div><h4>The checkout, rebuilt like the feedback prototype: numbered steps, the total in the footer, Booking complete then Booking details</h4>
-        <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Payment &rarr; Pre-approval &rarr; Booked &rarr; Order review, with a payment summary column and a breakup accordion</span><span class="k">After</span><span class="seq"><em>Address</em> &rarr; <em>VAS</em> &rarr; <em>Payment</em> (and the trade-in) &rarr; <em>Pre-approval</em> (In-house finance only) &rarr; <em>Booking complete</em> &rarr; <em>Booking details</em>, with the total and View price breakdown in the footer</span></div>
+        <div class="ba"><span class="k">Before</span><span class="seq">Delivery &rarr; VAS &rarr; Payment &rarr; Pre-approval &rarr; Booked &rarr; Order review, with a payment summary column and a breakup accordion</span><span class="k">After</span><span class="seq"><em>Address</em> &rarr; <em>VAS</em> &rarr; <em>Payment</em> (and the trade-in) &rarr; <em>Booking complete</em> &rarr; <em>Booking details</em>, with the total and View price breakdown in the footer</span></div>
         <p><b>One column, the total in the footer.</b> A numbered stepper (a step reached opens again), then the step's card with <em>Step n of 5</em>. The footer is a BottomActionBar on every step: the order total (the remaining balance from Payment on), <em>View price breakdown</em> (a Modal: every charge, the order total, the trade-in credit and the remaining balance), Previous and the step's button. What is missing shows in a Toast. Try ${stepLink("N2", "", { market: "au", track: "booked" })}.</p>
         <p><b>Address, then VAS.</b> The state and postcode (the emirate and area in the UAE), then Pickup or Home delivery as two RichRadioButtons with the location, the dates and the charge. Registration Details, whose period (3, 6 or 12 months) changes the government charges in Australia. VAS: the manufacturer warranty, the add-ons from the CARS24 add-ons store (a Modal) in a table, and <em>VAS confirmed with customer</em>, which turns Continue on.</p>
-        <p><b>Payment and the trade-in.</b> Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in card has an <em>Edit</em> link: <em>Edit trade-in details</em> opens in a Modal (Consumer opted Trade-In?, the PPSR document in Australia, VIN, value, registration, make, year, model, variant, odometer, pending finance, written off); saved, the card shows the car and the credit, which lowers the remaining balance. In-house finance turns the button into <em>Continue to pre-approval</em>: the pre-approval is its own step before the booking.</p>
+        <p><b>Payment and the trade-in.</b> Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in card has an <em>Edit</em> link: <em>Edit trade-in details</em> opens in a Modal (Consumer opted Trade-In?, the PPSR document in Australia, VIN, value, registration, make, year, model, variant, odometer, pending finance, written off); saved, the card shows the car and the credit, which lowers the remaining balance. With In-house finance, Booking complete gets a <em>Pre-approval</em> section: the one on file checked against the remaining balance, or Send the link; its <em>Edit</em> opens <em>Edit pre-approval</em> in a Modal (the customer&rsquo;s details, the loan and income questions as on P7f), and Run puts the result there.</p>
         <p><b>Booking complete, then Booking details.</b> The customer sees Thank you, the booking reference, the car, the payment and its status, and What happens next. Booking details is for the SA: the pricing adjustment already agreed (the hub manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise refurbishment checklist. Hand off to delivery turns on once they are saved.</p></div>
       <div class="chg-card wide"><div class="q">&ldquo;In the check-in journey there is always an Add disposition CTA, which opens this form. Build it from the JSON as a conditional form: when the first input has a value, the next inputs come, shown or hidden by value&rdquo;</div><h4>Add disposition on every visit screen, from the CMS form JSON</h4>
         <div class="ba"><span class="k">Before</span><span class="seq">The disposition only at the end: N1 for a video TD, or Customer left in the footer menu</span><span class="k">After</span><span class="seq"><em>Add disposition</em> on every screen from check-in to the close &rarr; the <em>Test Drive Disposition</em> form: Checked-In and no TD done (&rarr; the reason), No Show or Attempting Rebook &rarr; <em>Save disposition</em></span></div>

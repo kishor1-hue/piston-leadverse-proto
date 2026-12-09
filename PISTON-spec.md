@@ -3743,7 +3743,7 @@ Agree what happens next. No visit ends without a next step.
 
 *Booked and walk-in:*
 
-Check out one car, start to end, with a numbered stepper inside the page: Address (where the car goes, pickup or home delivery with their dates and charges, the registration), VAS (the warranty, the add-ons, confirmed with the customer), then Payment (the payment mode, the request by SMS and Email, the receipt for a bank transfer, the trade-in). In-house finance adds a Pre-approval step after Payment. Complete booking shows the customer Booking complete, then Booking details records the agreed pricing adjustment and the sales promise. The footer carries the total and View price breakdown on every step. Another TD'd car is checked out the same way, from the test drives page.
+Check out one car, start to end, with a numbered stepper inside the page: Address (where the car goes, pickup or home delivery with their dates and charges, the registration), VAS (the warranty, the add-ons, confirmed with the customer), then Payment (the payment mode, the request by SMS and Email, the receipt for a bank transfer, the trade-in). Complete booking shows the customer Booking complete (with In-house finance, a Pre-approval section there: on file or run now from the Edit form), then Booking details records the agreed pricing adjustment and the sales promise. The footer carries the total and View price breakdown on every step. Another TD'd car is checked out the same way, from the test drives page.
 
 *Video TD:*
 
@@ -3814,7 +3814,7 @@ Send a payment link while the customer is still on the call.
   - *Video TD:* Next step › Token
 - **Build:** New
 - **Pattern:** 
-  - *Booked and walk-in:* One car's checkout: a numbered Stepper (Address, VAS, Payment, Pre-approval for In-house finance only, Booking complete, Booking details), each step a SectionCard with a Step n of 5 badge and its DLS controls (RichRadioButton for the delivery and the payment mode), and a BottomActionBar with the total, View price breakdown, Previous and the step's button. The breakdown and the edits open in a Modal; missing input shows in a Toast
+  - *Booked and walk-in:* One car's checkout: a numbered Stepper (Address, VAS, Payment, Booking complete, Booking details; In-house finance's Pre-approval is a section of Booking complete, edited in a Modal), each step a SectionCard with a Step n of 5 badge and its DLS controls (RichRadioButton for the delivery and the payment mode), and a BottomActionBar with the total, View price breakdown, Previous and the step's button. The breakdown and the edits open in a Modal; missing input shows in a Toast
   - *Video TD:* QR, bank transfer or payment link. Status comes from the gateway, with no manual Mark as paid
 - **Route:** 
   - *Booked:* `/tasks/sa/BK-88213?page=checkout`
@@ -3838,13 +3838,14 @@ Send a payment link while the customer is still on the call.
 | --- | --- | --- |
 | Lead pane | LEFT_PANE | Status pill, AI summary, contact actions (call, WhatsApp, chat, email), finance and documents. The same pane on every step |
 | Stage bar | STAGE_STEPPER | Done stages in green, the current one in violet; the second line shows progress |
-| Checkout stepper | @cspl/stepper | Numbered: Address, VAS, Payment, Pre-approval (In-house finance only), Booking complete, Booking details. Done steps turn green; a step already reached opens again |
-| The step | @cspl/section-card | Its title and a Step n of 5 badge (6 with Pre-approval). Address: the state and postcode (the emirate and area in the UAE), Pickup or Home delivery as @cspl/rich-radio-button with the location, the dates and the charge, and Registration Details (@cspl/fetched-info-card; Edit opens a @cspl/modal for the period in Australia). VAS: the manufacturer warranty, the add-ons (@cspl/data-table; Add VAS opens the add-ons store in a @cspl/modal) and VAS confirmed with customer (@cspl/checkbox), which turns Continue on. Payment: the four payment modes (@cspl/rich-radio-button), Send SMS and Send email, the receipt for a bank transfer (@cspl/file-upload-card), and the trade-in (Edit opens Edit trade-in details in a @cspl/modal; saved, the card shows the car and the credit, which lowers the remaining balance). Pre-approval: on file and checked against the balance, or the link or fill it now |
+| Checkout stepper | @cspl/stepper | Numbered: Address, VAS, Payment, Booking complete, Booking details. Done steps turn green; a step already reached opens again |
+| The step | @cspl/section-card | Its title and a Step n of 5 badge. Address: the state and postcode (the emirate and area in the UAE), Pickup or Home delivery as @cspl/rich-radio-button with the location, the dates and the charge, and Registration Details (@cspl/fetched-info-card; Edit opens a @cspl/modal for the period in Australia). VAS: the manufacturer warranty, the add-ons (@cspl/data-table; Add VAS opens the add-ons store in a @cspl/modal) and VAS confirmed with customer (@cspl/checkbox), which turns Continue on. Payment: the four payment modes (@cspl/rich-radio-button), Send SMS and Send email, the receipt for a bank transfer (@cspl/file-upload-card), and the trade-in (Edit opens Edit trade-in details in a @cspl/modal; saved, the card shows the car and the credit, which lowers the remaining balance). |
 | Booking complete | @cspl/do-success-header | For the customer: Thank you, the booking reference, the car and the payment (@cspl/fetched-info-card), View price breakdown, and What happens next (@cspl/vertical-stepper) |
+| Pre-approval | @cspl/section-card | In-house finance only, on Booking complete: the pre-approval on file (@cspl/fetched-info-card) checked against the remaining balance (@cspl/information-message), or Send the link. Edit opens Edit pre-approval in a @cspl/modal |
 | Booking details | @cspl/section-card | After the booking, for the SA: the agreed pricing adjustment (Edit pricing opens a @cspl/modal: the amount and the reason) and the sales promise refurbishment checklist (@cspl/dropdown, the category @cspl/chip, @cspl/text-area) |
 | View price breakdown | @cspl/modal | On every step, from the footer: the car price, each government charge in Australia, pickup or delivery, each VAS, the agreed discount, the order total, the trade-in credit and the remaining balance (@cspl/payment-details-card) |
 | CarGPT | CARGPT_PANEL | Suggestions for this step, chat with / to mention a record, and live transcription from Start TD |
-| Footer | @cspl/bottom-action-bar | The order total (the remaining balance from Payment on), View price breakdown, Previous and the step's button: Continue, Complete booking (Continue to pre-approval for In-house finance), Continue to booking details, Save booking details. The visit's other exits under the menu |
+| Footer | @cspl/bottom-action-bar | The order total (the remaining balance from Payment on), View price breakdown, Previous and the step's button: Continue, Complete booking, Continue to booking details, Save booking details. The visit's other exits under the menu |
 
 *Video TD:*
 
@@ -3870,13 +3871,13 @@ Send a payment link while the customer is still on the call.
 | Registration period | Single select | Australia | SA | 3, 6 or 12 months; changes the registration and CTP charges. Plates: Standard |
 | VAS | Multi select | No | VAS catalogue | From the add-ons store, with prices; Remove takes one off |
 | VAS confirmed with customer | Checkbox | Yes | SA | Continue stays off until ticked |
-| Payment mode | Single select | Yes | SA | Card (a secure deposit link), Bank transfer, In-house finance (adds Pre-approval), Own finance |
+| Payment mode | Single select | Yes | SA | Card (a secure deposit link), Bank transfer, In-house finance (adds the Pre-approval section to Booking complete), Own finance |
 | Receipt | File | Bank transfer | Customer, uploaded by the SA | PDF, JPEG, PNG or WebP, up to 10 MB. Pending FinOps verification |
 | Consumer opted Trade-In? | Single select | Yes, in the trade-in form | SA | Edit trade-in details, a Modal from the Trade-in card. No closes it with no credit |
 | PPSR document | File (PDF) | No | Customer, uploaded by the SA | Australia. Pending; leave empty to keep the existing one |
 | Trade-in car | Text and selects | Opted Yes | Lead (a saved offer) or SA | VIN, value, registration number*, registration state* (emirate in the UAE), make*, build year*, model*, variant, odometer*, pending finance* and written off* (Yes or No) |
 | Trade-in value | Money | No | SA | The credit lowers the remaining balance; subject to inspection |
-| Pre-approval | Info card or link | In-house finance only | Finance service | Its own step after Payment: prefilled when on file and checked against the balance; else send the link, or fill it now |
+| Pre-approval | Section and form | In-house finance only | Finance service | A section of Booking complete: on file (prefilled) and checked against the remaining balance; Edit opens the form in a Modal (the customer's details, then the loan and income questions as on P7f; name, date of birth, amount to finance and income required) and Run puts the result on the lead; or Send the link |
 | Pricing adjustment | Money and text | No | SA | Booking details. A discount already agreed, with its reason; the hub manager approves above $500 AU, AED 2,000 UAE |
 | Refurbishment needed | Single select | Yes | SA | Booking details: No, Yes, NA |
 | Checklist category and details | Chips and text | Refurbishment Yes | SA | AC to Tyres, or Comments; the agreed work |
@@ -3901,8 +3902,9 @@ Send a payment link while the customer is still on the call.
 | Send SMS, Send email | Notification engine: the payment details or the secure link | Sent; Resend |
 | Upload the receipt | Docs; FinOps verifies it | Pending FinOps verification |
 | Edit trade-in, Save | Trade-in service: the contact-level trade-in (Save checks the required fields) | The card shows the car and the credit |
-| Send the pre-approval link, Run pre-approval | Finance service | Stays here |
-| Complete booking | OMS: booking confirmed with the payment mode, VAS, trade-in and delivery; Listing: car reserved. On Payment, or on Pre-approval for In-house finance | BOOKING CONFIRMED: Booking complete |
+| Edit pre-approval, Run | Finance service: a soft check; the result on the lead | The section shows the result against the balance |
+| Send the link | Notification engine: the pre-approval link by SMS and Email | Link sent |
+| Complete booking | OMS: booking confirmed with the payment mode, VAS, trade-in and delivery; Listing: car reserved. On Payment, for every payment mode | BOOKING CONFIRMED: Booking complete |
 | Continue to booking details | None | Booking details |
 | Save booking details | OMS: the pricing adjustment (above the limit, a manager approval task) and the sales promise on the order | Saved; Hand off to delivery |
 | Hand off to delivery | Delivery tasks | N3 |
@@ -3923,7 +3925,8 @@ Send a payment link while the customer is still on the call.
 
 | State | Meaning |
 | --- | --- |
-| Step n of 5 | Of 6 when the payment mode is In-house finance |
+| Step n of 5 | Every payment mode |
+| Awaiting pre-approval | In-house finance with none on file: the payment status says so until Run |
 | Missing input | Continue says what is missing in a toast and marks the field |
 | VAS not confirmed | Continue stays off |
 | Send disabled | Until a payment mode is picked |
@@ -4517,13 +4520,13 @@ Notes on the PISTON board, how the calling team works, the Leadverse TD Journey 
 > **Feedback:** “The same checkout I want in my PISTON”, after the Leadverse checkout feedback prototype
 
 - **Before:** Delivery → VAS → Payment → Pre-approval → Booked → Order review, with a payment summary column and a breakup accordion
-- **After:** *Address* → *VAS* → *Payment* (and the trade-in) → *Pre-approval* (In-house finance only) → *Booking complete* → *Booking details*, with the total and View price breakdown in the footer
+- **After:** *Address* → *VAS* → *Payment* (and the trade-in) → *Booking complete* → *Booking details*, with the total and View price breakdown in the footer
 
 **One column, the total in the footer.** A numbered stepper (a step reached opens again), then the step's card with *Step n of 5*. The footer is a BottomActionBar on every step: the order total (the remaining balance from Payment on), *View price breakdown* (a Modal: every charge, the order total, the trade-in credit and the remaining balance), Previous and the step's button. What is missing shows in a Toast. Try N2.
 
 **Address, then VAS.** The state and postcode (the emirate and area in the UAE), then Pickup or Home delivery as two RichRadioButtons with the location, the dates and the charge. Registration Details, whose period (3, 6 or 12 months) changes the government charges in Australia. VAS: the manufacturer warranty, the add-ons from the CARS24 add-ons store (a Modal) in a table, and *VAS confirmed with customer*, which turns Continue on.
 
-**Payment and the trade-in.** Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in card has an *Edit* link: *Edit trade-in details* opens in a Modal (Consumer opted Trade-In?, the PPSR document in Australia, VIN, value, registration, make, year, model, variant, odometer, pending finance, written off); saved, the card shows the car and the credit, which lowers the remaining balance. In-house finance turns the button into *Continue to pre-approval*: the pre-approval is its own step before the booking.
+**Payment and the trade-in.** Four payment modes: Card (a secure deposit link), Bank transfer (the receipt, pending FinOps verification), In-house finance and Own finance; Send SMS and Send email once one is picked. The trade-in card has an *Edit* link: *Edit trade-in details* opens in a Modal (Consumer opted Trade-In?, the PPSR document in Australia, VIN, value, registration, make, year, model, variant, odometer, pending finance, written off); saved, the card shows the car and the credit, which lowers the remaining balance. With In-house finance, Booking complete gets a *Pre-approval* section: the one on file checked against the remaining balance, or Send the link; its *Edit* opens *Edit pre-approval* in a Modal (the customer’s details, the loan and income questions as on P7f), and Run puts the result there.
 
 **Booking complete, then Booking details.** The customer sees Thank you, the booking reference, the car, the payment and its status, and What happens next. Booking details is for the SA: the pricing adjustment already agreed (the hub manager approves above $500 in Australia and AED 2,000 in the UAE) and the sales promise refurbishment checklist. Hand off to delivery turns on once they are saved.
 
