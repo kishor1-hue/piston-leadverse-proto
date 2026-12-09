@@ -3873,6 +3873,7 @@ Send a payment link while the customer is still on the call.
 | VAS | Multi select | No | VAS catalogue | From the add-ons store, with prices; Remove takes one off |
 | VAS confirmed with customer | Checkbox | Yes | SA | Continue stays off until ticked |
 | Payment mode | Single select (cards) | Yes | SA, with the customer | I need a loan (In-house finance: adds the Pre-approval section to Booking complete), I'll pay cash, I already have a loan (own finance) |
+| BYOF details | Number, selects, text | I already have a loan, Australia | Customer, entered by the SA | How much deposit can you pay; How are you organising your loan?* (Broker, Direct lender, Novated Lease); Broker: Broker name*, Who is your lender*, interest rate, weekly repayment; Direct lender or Novated Lease: Who is your lender*. Lenders: CBA, Westpac, Now Finance, ANZ, Money3, Plenti, Latitude, Branded Financial, NAB, OMM, Other |
 | Payment method | Single select | Yes | SA | Debit card, Credit card (the hub's card machine) or Online Bank Transfer (the account details, the order ID as the reference) |
 | Deposit amount | Money | Yes | Prefilled: 10% of the order total | At least 10% of the order total, in whole units; more is fine, less is refused |
 | Receipt | File | Yes | Customer, uploaded by the SA | The card machine's receipt or the transfer confirmation. PDF, JPEG or PNG, up to 10 MB. Pending FinOps verification |

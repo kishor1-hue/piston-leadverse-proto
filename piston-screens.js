@@ -598,6 +598,18 @@ const CO_MODES = [["fin", "I need a loan", "Pre-approval in 2 minutes", "coin-do
 const CO_METHODS = [["debit", "Debit card", "On the hub&rsquo;s card machine", "credit-card-2-card-payment-outline"],
   ["credit", "Credit card", "On the hub&rsquo;s card machine", "credit-card-2-card-payment-outline"],
   ["bank", "Online Bank Transfer", "To the CARS24 account, the order ID as the reference", "bank-outline"]];
+// BYOF (I already have a loan, Australia): how the loan is organised, and the lenders to pick from
+const CO_BYOF = ["Broker", "Direct lender", "Novated Lease"];
+const CO_LENDERS = ["CBA", "Westpac", "Now Finance", "ANZ", "Money3", "Plenti", "Latitude", "Branded Financial", "NAB", "OMM", "Other"];
+function coByof(co) {
+  const broker = co.byofHow === "Broker", lender = TU.dropdown({ id: "co-byof-lender", label: "Who is your lender", options: CO_LENDERS, value: co.byofLender || "", placeholder: "Select...", required: true, attrs: `data-co-in="byofLender"` });
+  return TU.sectionCard({ title: "BYOF details", subtitle: "The customer&rsquo;s own loan.", attrs: `data-part="pay-byof"`, items: [
+    TU.textInput({ label: "How much deposit can you pay", id: "co-byof-dep", value: co.byofDep || "", placeholder: "0", attrs: `data-co-in="byofDep" inputmode="numeric"` }),
+    TU.dropdown({ id: "co-byof-how", label: "How are you organising your loan?", options: CO_BYOF, value: co.byofHow || "", placeholder: "Select...", required: true, attrs: `data-co-in="byofHow"` }),
+    ...(broker ? [TU.textInput({ label: "Broker name", id: "co-byof-name", value: co.byofName || "", required: true, attrs: `data-co-in="byofName"` }), lender,
+      `<div class="tu-row2">${TU.textInput({ label: "What&rsquo;s your interest rate?", id: "co-byof-rate", value: co.byofRate || "", placeholder: "9%", attrs: `data-co-in="byofRate"` })}${TU.textInput({ label: "What&rsquo;s your weekly repayment?", id: "co-byof-repay", value: co.byofRepay || "", placeholder: "0", attrs: `data-co-in="byofRepay" inputmode="numeric"` })}</div>`]
+      : co.byofHow ? [lender] : [])] });
+}
 const coNum = (v) => +String(v || "").replace(/[^0-9]/g, "") || 0;
 // Australia's registration period and what it costs: [registration, CTP]. The UAE registers for a year
 const CO_REGO = { 3: [173, 147], 6: [262, 281], 12: [423, 540] };
@@ -742,9 +754,10 @@ function coPayment(t, o, co, tot) {
     coGrp(coQ("Payment mode", true), `<div class="tu-modes" role="radiogroup" data-part="pay-mode">${CO_MODES.map(([v, title, sub, icon]) => TU.modeCard({ group: "co-mode", value: v, title, sub,
       icon: v === "fin" && !au ? "wallet-3-outline" : icon, selected: co.mode === v, ribbon: v === "fin" ? "80% users&rsquo; choice" : "", foot: v === "fin" ? zap : "" })).join("")}</div>`)]);
   if (!picked) return pay + coTrade(t, co, tot);
+  const byof = co.mode === "own" && au ? coByof(co) : "";
   const method = TU.sectionCard({ title: "Payment method", subtitle: "How the customer pays the deposit.", attrs: `data-part="pay-method"`, items: [
     `<div class="tu-ptiles" role="radiogroup">${CO_METHODS.map(([v, name, sub, icon]) => TU.paymentTile({ name, sub, icon, value: v, group: "co-method", selected: co.method === v })).join("")}</div>`] });
-  if (!co.method) return pay + method + coTrade(t, co, tot);
+  if (!co.method) return pay + byof + method + coTrade(t, co, tot);
   const err = coDepErr(co, tot);
   const deposit = TU.sectionCard({ title: "Deposit", subtitle: "Holds the car for the customer while the paperwork is done.", attrs: `data-part="pay-deposit"`,
     badge: { label: `Minimum ${money(tot.min)}`, variant: "information" }, items: [
@@ -754,7 +767,7 @@ function coPayment(t, o, co, tot) {
   const receipt = TU.sectionCard({ title: "Upload receipt", subtitle: bank ? "The transfer confirmation from the customer&rsquo;s bank." : "The card machine&rsquo;s receipt.", attrs: `data-part="pay-receipt"`, items: [
     TU.fileUploadCard({ title: "Payment receipt", description: co.receipt ? `payment-receipt.${bank ? "pdf" : "jpg"} &middot; 240 KB &middot; uploaded just now` : "PDF, JPEG or PNG &middot; Maximum 10 MB", uploaded: co.receipt, previewLabel: bank ? "PDF" : "JPG", buttonAttrs: `data-co-act="receipt"`,
       badge: co.receipt ? TU.badge("Pending FinOps verification", { variant: "warning", size: "s" }) : "", cta: co.receipt ? TU.link("Remove", { attrs: `data-co-act="receipt-x"` }) : TU.link("Use a sample", { attrs: `data-co-act="receipt"` }) })] });
-  return pay + method + deposit + receipt + coTrade(t, co, tot);
+  return pay + byof + method + deposit + receipt + coTrade(t, co, tot);
 }
 // the trade-in, the last section of Payment: Edit opens Edit trade-in details in a Modal; saved, the car and the credit
 function coTrade(t, co, tot) {

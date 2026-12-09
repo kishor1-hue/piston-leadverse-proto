@@ -528,6 +528,7 @@ function mountSaTask(root) {
         if (c.step === "pay") {
           const tot = coTotals(t, order(st.coOrder), c);
           if (!c.mode) return say("Choose a payment mode to continue.");
+          if (c.mode === "own" && au && (!c.byofHow || !c.byofLender || (c.byofHow === "Broker" && !String(c.byofName || "").trim()))) return say("Complete the BYOF details: how the loan is organised, the lender and, for a broker, the broker's name.");
           if (!c.method) return say("Choose the payment method for the deposit.");
           if (tot.dep < tot.min) { c.err = "dep"; return say(`The deposit must be at least ${money(tot.min)}, 10% of the order total.`); }
           if (!c.receipt) return say("Upload the payment receipt to reserve the car.");
